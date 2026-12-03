@@ -34,6 +34,7 @@ export interface DiagnosticInput {
   readonly shellId: number;
   readonly sites: readonly DiagnosticSiteInput[];
   readonly layout: LayoutState;
+  readonly allowEmptySites?: boolean;
 }
 
 export interface DiagnosticSnapshot extends DiagnosticInput {
@@ -53,8 +54,8 @@ export function buildDiagnosticSnapshot(input: DiagnosticInput): DiagnosticSnaps
   const shellCount = Number.isInteger(input.shellId) && input.shellId > 0 ? 1 : 0;
   if (shellCount !== 1) violations.push("shell_count");
   // 视图是**按勾选懒建**的，所以上报数量不再恒等于九——只要求「非空、不超过全站数」。
-  // 完整性由 smoke 在默认全选下断言（默认九站全建），这里守的是结构不变量。
-  if (!input.sites.length || input.sites.length > SITE_KEYS.length) violations.push("site_count");
+  // 仅全新档案尚未完成首次选站时允许空站点集合（由启动路径显式传 allowEmptySites）。
+  if ((!input.allowEmptySites && !input.sites.length) || input.sites.length > SITE_KEYS.length) violations.push("site_count");
 
   const siteKeys = input.sites.map((site) => site.site);
   // 顺序必须仍是 SITE_KEYS 的**子序列**（产品顺序不能乱），而不是恒等于全表。

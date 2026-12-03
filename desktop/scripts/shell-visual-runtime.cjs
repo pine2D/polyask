@@ -94,6 +94,10 @@ app.whenReady().then(async () => {
     await require('./workspace-entry-visual.cjs')({ win, output, run, wait, paint, shot });
     assert.deepEqual(errors, []); return finish();
   }
+  if (process.argv.includes('--site-picker-only')) {
+    await require('./initial-site-picker-visual.cjs')({ win, output, run, wait, paint, shot });
+    assert.deepEqual(errors, []); return finish();
+  }
   if (process.argv.includes('--proxy-leave-only')) {
     await require('./settings-proxy-leave-visual.cjs')({ win, output, run, wait, paint, shot });
     assert.deepEqual(errors, []); return finish();
@@ -119,6 +123,7 @@ app.whenReady().then(async () => {
   await require('./desktop-tools-visual.cjs')({ win, output, run, wait, paint, shot });
   await require('./interface-polish-visual.cjs')({ win, output, run, wait, paint, shot });
   await require('./site-order-visual.cjs')({ win, output, run, wait, paint, shot });
+  await require('./initial-site-picker-visual.cjs')({ win, output, run, wait, paint, shot });
   await require('./workspace-entry-visual.cjs')({ win, output, run, wait, paint, shot });
   await require('./composer-scroll-visual.cjs')({ win, output, run, wait, paint, shot });
   const measure = () => run(`(() => {

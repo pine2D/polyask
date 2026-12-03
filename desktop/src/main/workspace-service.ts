@@ -21,6 +21,7 @@ import { SITES } from "./sites";
 import type { StateRepository } from "./state-repository";
 
 const WORKSPACE_KEY = "workspace";
+export const INITIAL_SITE_PICKER_META_KEY = "initialSitePickerPending";
 // 新会话占着 OperationGate 等各站主帧提交的硬上限。Windows 真机 18 次新会话导航（两轮×9 站）里
 // 发起→did-navigate 为 96–3557ms（最慢是锁屏下的 Gemini），常态 ≤1.8s。原取 10s，2026-10-05 Windows 第 6 轮
 // 网络整体变慢时 ChatGPT 带 Cookie 的 HTML 约 13s 才回（页内 fetch 实测 13075ms），新会话超过 10s 被判 not_ready、
@@ -110,9 +111,10 @@ export class WorkspaceService {
 
   getState(): WorkspaceState {
     const stored = this.state.get<Partial<StoredWorkspace>>(WORKSPACE_KEY);
+    const pendingInitialSetup = !stored && this.meta.get(INITIAL_SITE_PICKER_META_KEY) === true;
     const selectedSites = stored && Array.isArray(stored.selectedSites)
       ? normalizeSelection(stored.selectedSites)
-      : [...SITE_KEYS];
+      : pendingInitialSetup ? [] : [...SITE_KEYS];
     const tier = stored && validTier(stored.tier) ? stored.tier : null;
     const groups = this.state.list<unknown>(GROUP_PREFIX)
       .filter(validGroup)
@@ -121,6 +123,7 @@ export class WorkspaceService {
     const participatingSites = stored?.participation === undefined ? selectedSites
       : selectedSites.filter(site => savedParticipation?.sites.includes(site));
     return { selectedSites, participatingSites, tier, groups,
+      ...(pendingInitialSetup ? { needsSiteSetup: true } : {}),
       ...(savedParticipation ? { participationVersion: { updatedAt: savedParticipation.updatedAt, deviceId: savedParticipation.deviceId } } : {}) };
   }
 
@@ -141,12 +144,13 @@ export class WorkspaceService {
     const opened = this.getState().selectedSites;
     if (sites.some(site => !opened.includes(site))) throw new Error('invalid_site_selection');
     const current = this.state.get<StoredWorkspace>(WORKSPACE_KEY) ?? {
-      selectedSites: [...SITE_KEYS], tier: null, updatedAt: 0, deviceId: this.deviceId()
+      selectedSites: [...opened], tier: null, updatedAt: 0, deviceId: this.deviceId()
     };
     const updatedAt = nextSyncTime(this.now(), current.participation?.updatedAt ?? 0);
     const hidden = parseStoredParticipation(current.participation)?.sites.filter(site => !opened.includes(site)) ?? [];
     const participation = { sites: [...hidden, ...sites], updatedAt, deviceId: this.deviceId() };
     this.state.put(WORKSPACE_KEY, { ...current, participation }, Math.max(current.updatedAt, updatedAt));
+    this.meta.delete(INITIAL_SITE_PICKER_META_KEY);
     return this.getState();
   }
 
@@ -228,6 +232,7 @@ export class WorkspaceService {
       updatedAt,
       deviceId: this.deviceId()
     }, updatedAt);
+    this.meta.delete(INITIAL_SITE_PICKER_META_KEY);
   }
 
   private deviceId(): string {

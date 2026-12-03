@@ -27,6 +27,8 @@ export interface WorkspaceState {
   /** Missing in legacy bootstrap responses; those default to the opened pages. */
   readonly participatingSites?: readonly SiteKey[];
   readonly participationVersion?: Pick<VersionedSyncValue, 'updatedAt' | 'deviceId'>;
+  /** True only for a brand-new profile before the user picks sites or syncs a cloud workspace. */
+  readonly needsSiteSetup?: boolean;
   readonly groups: readonly ActiveWorkspaceGroup[];
   readonly tier: Tier;
 }

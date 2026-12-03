@@ -25,7 +25,14 @@ export const SITE_PARTICIPATION_COPY = {
     siteParticipationFailed: 'Could not open the selected sites; left out of this send.',
     sitePagePreviewPending: 'Checking page status…',
     adjustSiteOrder: 'Reorder sites', finishSiteOrder: 'Done',
-    siteOrderSaveHint: 'Drag handles or select a site and press ↑/↓; saved automatically.'
+    siteOrderSaveHint: 'Drag handles or select a site and press ↑/↓; saved automatically.',
+    siteSetupTitle: 'Choose sites to open',
+    siteSetupSubtitle: 'Start with the sites you use. You can add or close pages anytime in the Sites panel.',
+    siteSetupEmptyTitle: 'No site pages open',
+    siteSetupEmptySubtitle: 'Select the sites you want to open.',
+    siteSetupOpenSelected: 'Open selected ({count})',
+    siteSetupOpenAll: 'Open all ({count})',
+    siteSetupGroupLabel: '{label} ({count})'
   },
   zhCN: {
     participationLabel: '发送站点',
@@ -53,7 +60,14 @@ export const SITE_PARTICIPATION_COPY = {
     siteParticipationFailed: '站点页面未能打开，未加入群发。',
     sitePagePreviewPending: '正在检查页面状态…',
     adjustSiteOrder: '调整顺序', finishSiteOrder: '完成',
-    siteOrderSaveHint: '拖动手柄或点中某站后按 ↑/↓ 调整，改动自动保存。'
+    siteOrderSaveHint: '拖动手柄或点中某站后按 ↑/↓ 调整，改动自动保存。',
+    siteSetupTitle: '选择要打开的站点',
+    siteSetupSubtitle: '先打开常用站点，之后随时可在左侧站点列表增减。',
+    siteSetupEmptyTitle: '当前没有打开的站点',
+    siteSetupEmptySubtitle: '勾选需要使用的站点即可打开。',
+    siteSetupOpenSelected: '打开已选站点 ({count})',
+    siteSetupOpenAll: '全部打开 ({count})',
+    siteSetupGroupLabel: '{label} ({count})'
   },
   zhTW: {
     participationLabel: '傳送網站',
@@ -81,7 +95,14 @@ export const SITE_PARTICIPATION_COPY = {
     siteParticipationFailed: '網站頁面未能開啟，未加入群發。',
     sitePagePreviewPending: '正在檢查頁面狀態…',
     adjustSiteOrder: '調整順序', finishSiteOrder: '完成',
-    siteOrderSaveHint: '拖曳把手或點選某網站後按 ↑/↓ 調整，變更自動儲存。'
+    siteOrderSaveHint: '拖曳把手或點選某網站後按 ↑/↓ 調整，變更自動儲存。',
+    siteSetupTitle: '選擇要開啟的網站',
+    siteSetupSubtitle: '先開啟常用網站，之後隨時可在左側網站清單增減。',
+    siteSetupEmptyTitle: '目前沒有開啟的網站',
+    siteSetupEmptySubtitle: '勾選需要使用的網站即可開啟。',
+    siteSetupOpenSelected: '開啟已選網站 ({count})',
+    siteSetupOpenAll: '全部開啟 ({count})',
+    siteSetupGroupLabel: '{label} ({count})'
   }
 } as const;
 

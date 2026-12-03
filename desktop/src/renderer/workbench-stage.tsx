@@ -18,6 +18,7 @@ import { focusPromptForEditing } from "./composer-activation";
 import { ConfirmDialog } from "./confirm-dialog";
 import { requestDecisionNavigation } from "./decision-navigation";
 import { ImagePicker } from "./image-picker";
+import { InitialSitePicker } from "./initial-site-picker";
 import { PageTabs } from "./page-tabs";
 import { PromptDraftRecovery } from "./prompt-draft-recovery";
 import { QuestionHistory } from "./question-history";
@@ -301,6 +302,15 @@ export function WorkbenchMainStage(props: WorkbenchMainStageProps): React.JSX.El
         history={siteNavigationHistory}
         onBack={(site) => shell.stepHistory(-1, site)}
       />
+      {surface === "sites" && openedSites.size === 0 && sites.length > 0 ? (
+        <InitialSitePicker
+          copy={copy}
+          sites={sites}
+          firstRun={Boolean(workspace.needsSiteSetup)}
+          busy={runState !== "idle" || auxiliaryBusy || participation.pending}
+          onOpen={(next) => { void participation.change(next); }}
+        />
+      ) : null}
       <SiteFind copy={copy} sites={sites} layout={layout} />
       <QuestionHistory
         imageSyncEnabled={syncStatus.imageSyncEnabled ?? false}

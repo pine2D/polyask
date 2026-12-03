@@ -25,7 +25,7 @@ export interface DiagnosticSource {
 
 interface RuntimeGates {
   readonly record: (event: StabilityEventInput) => void;
-  readonly writeDiagnostic: (source: DiagnosticSource) => void;
+  readonly writeDiagnostic: (source: DiagnosticSource, options?: { readonly allowEmptySites?: boolean }) => void;
   readonly dispose: () => void;
 }
 
@@ -99,7 +99,7 @@ export function startRuntimeGates(window: BrowserWindow): RuntimeGates {
 
   return {
     record,
-    writeDiagnostic: (source) => {
+    writeDiagnostic: (source, options) => {
       stopIdleThrottling();
       stopIdleThrottling = startIdleThrottlingExperiment(window, source);
       // 不是实验开关：窗口恢复/显示/聚焦/解锁时唤醒被遮挡期间停帧的站点视图（I1），常开。
@@ -114,7 +114,8 @@ export function startRuntimeGates(window: BrowserWindow): RuntimeGates {
       const snapshot = buildDiagnosticSnapshot({
         shellId: window.webContents.id,
         sites: source.getDiagnosticSites(),
-        layout: source.getLayout()
+        layout: source.getLayout(),
+        allowEmptySites: options?.allowEmptySites
       });
       writeFileSync(diagnosticPath, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
     },

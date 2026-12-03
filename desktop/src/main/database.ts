@@ -136,9 +136,11 @@ export class DesktopDatabase {
   readonly state: StateRepository;
   readonly driveFiles: DriveFileRepository;
   readonly meta: MetaRepository;
+  readonly createdFresh: boolean;
   private closed = false;
 
-  private constructor(private readonly database: DatabaseSync) {
+  private constructor(private readonly database: DatabaseSync, createdFresh = false) {
+    this.createdFresh = createdFresh;
     this.outbox = new OutboxRepository(database);
     this.questionAttachments = new QuestionAttachmentRepository(database, this.outbox);
     this.questions = new QuestionRepository(database, this.outbox, this.questionAttachments);
@@ -152,10 +154,11 @@ export class DesktopDatabase {
   }
 
   static open(path: string): DesktopDatabase {
+    const createdFresh = path !== ":memory:" && !existsSync(path);
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     const database = new DatabaseSync(path);
     migrate(database);
-    return new DesktopDatabase(database);
+    return new DesktopDatabase(database, createdFresh);
   }
 
   static cloneBeforeMigration(
@@ -205,7 +208,7 @@ export class DesktopDatabase {
   localDataStats(): import('../shared/local-data').LocalDataStats { return readLocalDataStats(this.database); }
 
   businessSnapshot(): { table: string; id: string; body: unknown }[] {
-    // Local meta (including globalPromptShortcut and commandPaletteShortcut) never enters a business backup.
+    // Local meta (including globalPromptShortcut, commandPaletteShortcut and initialSitePickerPending) never enters a business backup.
     return ["questions", "question_answers", "history", "archives", "decisions", "folders", "folder_memberships", "state_items"].flatMap(table => {
       const key = table === "state_items" ? "key" : "id";
       return this.database.prepare(`SELECT ${key} AS id, body FROM ${table} ORDER BY ${key}`).all().flatMap(row => {

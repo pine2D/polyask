@@ -12,6 +12,7 @@ import { SettingsWorkspace } from '../../src/renderer/settings-workspace';
 import { applyUiTheme } from '../../src/renderer/ui-theme';
 import { WorkspaceDrawer } from '../../src/renderer/workspace-drawer';
 import { SiteFrames } from '../../src/renderer/site-frames';
+import { InitialSitePicker } from '../../src/renderer/initial-site-picker';
 import { ConfirmDialog } from '../../src/renderer/confirm-dialog';
 import { FeedbackProvider, useGlobalFeedback } from '../../src/renderer/feedback-provider';
 import { broadcastFeedback } from '../../src/renderer/broadcast-feedback';
@@ -138,10 +139,14 @@ function Fixture(): React.JSX.Element {
   const [inputMethod, setInputMethod] = useState<'keyboard' | 'pointer'>('keyboard');
   const [images, setImages] = useState(query.has('details') ? previewImages : []);
   const [imagesOpen, setImagesOpen] = useState(false);
-  const [selected, setSelected] = useState<readonly SiteKey[]>(SITES.slice(0, query.has('singlePage') ? 2 : 9).map(s => s.key));
+  const [selected, setSelected] = useState<readonly SiteKey[]>(
+    query.has('emptyDesk') ? [] : SITES.slice(0, query.has('singlePage') ? 2 : 9).map(s => s.key)
+  );
   const initialHealthDetail = query.get('healthDetail') as SiteKey | null;
   const [panel, setPanel] = useState<OpenWorkspacePanelState | null>(
-    initialHealthDetail ? { tab: 'health', detail: initialHealthDetail, inputMethod: 'pointer' } : { tab: 'sites', detail: null, inputMethod: 'keyboard' }
+    initialHealthDetail ? { tab: 'health', detail: initialHealthDetail, inputMethod: 'pointer' }
+      : query.has('emptyDesk') && !query.has('drawer') ? null
+        : { tab: 'sites', detail: null, inputMethod: 'keyboard' }
   );
   const [healthFeedback, setHealthFeedback] = useState('');
   const fixtureHealth: Partial<Record<SiteKey, SiteHealth>> = initialHealthDetail ? {
@@ -192,7 +197,7 @@ function Fixture(): React.JSX.Element {
       onFollowingChange: async (group, enabled) => setPreferences(p => ({ ...p, following: { ...p.following, [group]: enabled } })),
       onLayoutModeChange: async layoutMode => setPreferences(p => ({ ...p, values: { ...p.values, layoutMode } })),
       onDraftSyncChange: async draftSync => setPreferences(p => ({ ...p, draftSync })) }} />;
-  return <div className={`app-shell${reservedExpanded ? ' is-composer-expanded' : ''}`} data-sent={sent} data-opened={selected.join(',')} data-participating={participation.participating.join(',')}>
+  return <div className={`app-shell${reservedExpanded ? ' is-composer-expanded' : ''}${panel ? ' has-drawer' : ''}`} data-sent={sent} data-opened={selected.join(',')} data-participating={participation.participating.join(',')}>
     {query.has('progress') ? <SubmittedSummary /> : null}
     <CommandBar onNewSession={() => undefined} newSessionBlockedReason={null} copy={copy} promptRef={promptRef} text={text} tier={tier} runState={query.get('cancelling') ? 'cancelling' : query.get('sending') ? 'sending' : 'idle'} auxiliaryBusy={false}
       layoutMode={layout} automaticFocus={query.has('automaticFocus')} selectedCount={participation.participating.length} failureCount={stress ? 6 : 0} cancelledCount={0} uncertainCount={stress ? 3 : 0} onReviewUncertain={noop}
@@ -221,6 +226,11 @@ function Fixture(): React.JSX.Element {
           bounds: { x: 340, y: 240 + i * 200, width: innerWidth - 360, height: 180 } })) }}
       participating={new Set(participation.participating)} participationBusy={participation.pending || !!query.get('sending')}
       onToggle={site => { void participation.toggle(site); }} onFocus={noop} onReload={noop} onBack={noop} />
+    {selected.length === 0 ? (
+      <InitialSitePicker copy={copy} sites={SITES} firstRun={query.get('firstRun') !== '0'}
+        busy={participation.pending || !!query.get('sending')}
+        onOpen={next => { void participation.change(next); }} />
+    ) : null}
     {panel && <WorkspaceDrawer copy={copy} sites={SITES} selected={new Set(selected)} participating={new Set(participation.participating)} groups={[]} statuses={{}}
       participationBusy={participation.pending || !!query.get('sending')} onCloseSitePage={site => { void pageClose.request(site); }}
       health={fixtureHealth} healthChecking={false} open state={panel} onStateChange={setPanel} onSelectionChange={next => { void participation.reorderOpened(next); }}
@@ -235,7 +245,7 @@ function Fixture(): React.JSX.Element {
         else if (res.status === 'failed') setHealthFeedback(describeSiteSnapshotError(copy, res.code));
       }} />}
     {pageClose.dialog}
-    <p style={{ position: 'absolute', top: 180, left: 360, color: 'var(--muted)' }}>UI fixture · 仅验证外壳，未加载 AI 站点</p>
+    {selected.length > 0 ? <p style={{ position: 'absolute', top: 180, left: 360, color: 'var(--muted)' }}>UI fixture · 仅验证外壳，未加载 AI 站点</p> : null}
   </div>;
 }
 function ShortcutFixture() {

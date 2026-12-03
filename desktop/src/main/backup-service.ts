@@ -10,6 +10,7 @@ import { folderMembershipId } from "../shared/task-folder";
 import type { DesktopDatabase } from "./database";
 import { comparison, inheritBackupParticipation, isBackupPreferenceKey, projectBody, validateBackup } from "./backup-validation";
 import { backupEntryKey as keyOf, activeBackupBody as active, restoredBackupId, restoredDraftId, questionRestoreSeed, planBackupRestore } from "./backup-restore-plan";
+import { INITIAL_SITE_PICKER_META_KEY } from "./workspace-service";
 type Body = Record<string, any>;
 interface Plan {
   document: BackupDocument;
@@ -274,7 +275,9 @@ export class BackupService {
       case "folderMembership":
         this.database.folders.putMembership(body as any);
         break;
-      default: this.database.state.put(kind === "workspace" ? "workspace" : `${kind}:${id}`, body, body.updatedAt);
+      default:
+        this.database.state.put(kind === "workspace" ? "workspace" : `${kind}:${id}`, body, body.updatedAt);
+        if (kind === "workspace") this.database.meta.delete(INITIAL_SITE_PICKER_META_KEY);
     }
   }
 }

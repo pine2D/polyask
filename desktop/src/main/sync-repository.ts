@@ -43,6 +43,7 @@ import type { DriveFile } from "./drive-client";
 import { SITES } from "./sites";
 import { PARTICIPATION_SETTING, type StoredParticipation } from '../shared/workspace-participation';
 import { participationFromSetting, projectParticipation } from './sync-participation';
+import { INITIAL_SITE_PICKER_META_KEY } from "./workspace-service";
 
 export interface SyncConfig {
   readonly connected: boolean;
@@ -103,10 +104,12 @@ export class SyncRepository {
   }
 
   localStateFragment(): StateFragment {
-    // meta.globalPromptShortcut, meta.commandPaletteShortcut and meta.lastProtectedRuntime are device-local: never project them or apply them from shared preferences.
+    // meta.globalPromptShortcut, meta.commandPaletteShortcut, meta.lastProtectedRuntime and meta.initialSitePickerPending are device-local: never project them or apply them from shared preferences.
     const deviceId = this.deviceId();
-    const workspace = this.database.state.get<StoredWorkspace>("workspace") ?? {
-      selectedSites: [...SITE_KEYS], tier: null, updatedAt: 0, deviceId
+    const storedWorkspace = this.database.state.get<StoredWorkspace>("workspace");
+    const pendingInitialSetup = !storedWorkspace && this.database.meta.get(INITIAL_SITE_PICKER_META_KEY) === true;
+    const workspace = storedWorkspace ?? {
+      selectedSites: pendingInitialSetup ? [] : [...SITE_KEYS], tier: null, updatedAt: 0, deviceId
     };
     const remoteStates = this.remoteStates();
     // Lost upload acknowledgements can leave several own fragments. Carry their
@@ -117,11 +120,8 @@ export class SyncRepository {
       const host = hostFor(key);
       return host ? [[host, true]] : [];
     }));
-    const settings = {
-      ...carriedSettings({ ...previous, settings: { ...previous.settings, ...terminalDraftSettings(ownFragments) } }, this.database.meta),
-      ...projectPreferences(this.database.state),
-      ...projectDrafts(this.database.state, this.database.meta),
-      ...projectParticipation(workspace.participation, remoteStates),
+    // Fresh profiles waiting on first-time site selection omit workspace keys so they never beat another device's unedited updatedAt:0 default.
+    const workspaceSettings: Record<string, VersionedSyncValue> = pendingInitialSetup ? {} : {
       "amsConsole.selected": {
         value: { ...unknownSelection(remoteStates), ...selected },
         updatedAt: workspace.updatedAt,
@@ -133,6 +133,13 @@ export class SyncRepository {
         deviceId
       },
       "amsConsole.tier": { value: workspace.tier ?? "", updatedAt: workspace.updatedAt, deviceId }
+    };
+    const settings = {
+      ...carriedSettings({ ...previous, settings: { ...previous.settings, ...terminalDraftSettings(ownFragments) } }, this.database.meta),
+      ...projectPreferences(this.database.state),
+      ...projectDrafts(this.database.state, this.database.meta),
+      ...projectParticipation(workspace.participation, remoteStates),
+      ...workspaceSettings
     };
     // Unknown hosts in a group's cloud copy are kept, never truncated (see sync-groups.ts).
     const groups = projectGroups(this.database.state.list<WorkspaceGroup>("group:"), remoteStates);
@@ -163,6 +170,7 @@ export class SyncRepository {
     const selectedSetting = merged.settings["amsConsole.selected"];
     const tierSetting = merged.settings["amsConsole.tier"];
     const current = this.database.state.get<StoredWorkspace>("workspace");
+    const pendingInitialSetup = !current && this.database.meta.get(INITIAL_SITE_PICKER_META_KEY) === true;
     const selectedSites = selectionFromSetting(selectedSetting, merged.settings["amsConsole.siteOrder"]) ?? current?.selectedSites ?? [...SITE_KEYS];
     const tier = tierSetting?.value === "fast" || tierSetting?.value === "think" ? tierSetting.value : null;
     const updatedAt = Math.max(selectedSetting?.updatedAt ?? 0, tierSetting?.updatedAt ?? 0, current?.updatedAt ?? 0);
@@ -179,8 +187,11 @@ export class SyncRepository {
       ? { sites: [], updatedAt: participationSetting.updatedAt, deviceId: participationSetting.deviceId } : undefined);
     const nextWorkspace = { selectedSites, tier, updatedAt, deviceId: deviceId || current?.deviceId || this.deviceId(),
       ...(participation ? { participation } : {}) };
-    if (JSON.stringify(nextWorkspace) !== JSON.stringify(current)) {
+    if (pendingInitialSetup && updatedAt === 0 && !participation) {
+      // Keep the first-run site picker active when connecting an empty or unedited default cloud state.
+    } else if (JSON.stringify(nextWorkspace) !== JSON.stringify(current)) {
       this.database.state.put("workspace", nextWorkspace, Math.max(updatedAt, participation?.updatedAt ?? 0), false);
+      if (pendingInitialSetup) this.database.meta.delete(INITIAL_SITE_PICKER_META_KEY);
       changed = true;
     }
     for (const group of Object.values(merged.materialized.groups)) {

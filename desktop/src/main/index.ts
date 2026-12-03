@@ -51,7 +51,7 @@ import { runStartup } from "./startup";
 import { createStartupTrace } from "./startup-trace";
 import { formatPortableDataConflict, showStartupFailure } from "./startup-failure";
 import { ViewManager } from "./view-manager";
-import { WorkspaceService } from "./workspace-service";
+import { INITIAL_SITE_PICKER_META_KEY, WorkspaceService } from "./workspace-service";
 
 const startupTrace = createStartupTrace();
 if (squirrelStartup) app.quit();
@@ -293,7 +293,7 @@ async function createWindow(): Promise<void> {
   await window.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
   startupTrace.mark("main:shell-loaded");
   sync.start();
-  runtimeGates.writeDiagnostic(manager);
+  runtimeGates.writeDiagnostic(manager, { allowEmptySites: Boolean(workspace.getState().needsSiteSetup) });
   window.on("closed", () => {
     uiStateStore.dispose();
     runtimeGates.dispose();
@@ -364,6 +364,7 @@ else {
       currentVersion: runtimeInfo.version
     });
     desktopDatabase = DesktopDatabase.open(dbPath);
+    if (desktopDatabase.createdFresh) desktopDatabase.meta.put(INITIAL_SITE_PICKER_META_KEY, true);
     applyPortableImportIdentity(runtimeProfile, (deviceId) => {
       desktopDatabase!.adoptImportedProfile(deviceId);
     });

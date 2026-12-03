@@ -1,0 +1,5 @@
+{
+  "default": { "initialSitePickerPending": null },
+  "fresh": { "initialSitePickerPending": true },
+  "resetRemoves": ["initialSitePickerPending"]
+}
