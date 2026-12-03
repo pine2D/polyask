@@ -114,47 +114,55 @@ test('Qianwen 2026-12 bare aria-pressed 思考研究 toggle works for built-in a
   } finally { f.close(); }
 });
 
-// 3. 智谱 2026-12 新 DOM（button.think-mode-button + .chat-sender-think-popover + 外点关闭）
+// 3. 智谱 2026-12 新 DOM（button.think-mode-button + .chat-sender-think-popover 懒渲染子菜单 + 退场动画 + 外点关闭）
 test('ChatGLM 2026-12 modern popover closes via outside body click, strips NEW badge, and works for built-in + presets', async () => {
   const f = page('chatglm.cn', '<button class="think-mode-button">GLM-5.3-Flash 快速</button>', ['adapters-cn2', 'chatglm-presets']);
-  const state = { open: false, model: 'GLM-5.3-Flash', effort: '快速' };
+  const state = { open: false, leaving: false, subOpen: false, model: 'GLM-5.3-Flash', effort: '快速' };
   const btn = f.d.querySelector('button.think-mode-button');
   const render = () => {
     btn.textContent = `${state.model} ${state.effort}`;
     f.d.querySelector('.chat-sender-think-popover')?.remove();
-    if (!state.open) return;
-    const pop = f.d.createElement('div'); pop.className = 'chat-sender-think-popover'; pop.setAttribute('aria-hidden', 'false');
+    if (!state.open && !state.leaving) return;
+    const pop = f.d.createElement('div');
+    pop.className = `chat-sender-think-popover${state.leaving ? ' el-fade-in-linear-leave-active' : ''}`;
+    pop.setAttribute('aria-hidden', 'false');
     const menu = f.d.createElement('div'); menu.className = 'sender-think-menu'; pop.append(menu);
     for (const name of ['GLM-5.4', 'GLM-5.3', 'GLM-5.3-Flash']) {
       const row = f.d.createElement('button'); row.className = 'sender-think-menu__row sender-think-menu__row--model';
       row.innerHTML = `<div class="sender-think-menu__row-model-box">${name === 'GLM-5.4' ? '<span class="sender-think-menu__badge">NEW</span>' : ''}<strong>${name}</strong></div>${state.model === name ? '<svg class="sender-think-menu__check"></svg>' : ''}`;
-      row.onclick = (e) => { e.stopPropagation(); state.model = name; state.open = false; render(); };
+      row.onclick = (e) => { e.stopPropagation(); state.model = name; state.open = false; state.leaving = true; state.subOpen = false; render(); };
       menu.append(row);
     }
     const subRow = f.d.createElement('div'); subRow.className = 'sender-think-menu__row sender-think-menu__row--has-submenu';
-    subRow.innerHTML = `<div class="sender-think-menu__row-name-container"><strong>思考强度</strong><span>${state.effort}</span></div><div class="sender-think-sub-popover"><div class="sender-think-sub-menu"></div></div>`;
-    const subMenu = subRow.querySelector('.sender-think-sub-menu');
-    for (const ef of ['快速', '深度', '极致']) {
-      const opt = f.d.createElement('button'); opt.className = 'sender-think-sub-menu__row';
-      opt.innerHTML = `<span><strong>${ef}</strong><em>desc</em></span>${state.effort === ef ? '<svg class="sender-think-sub-menu__check"></svg>' : ''}`;
-      opt.onclick = (e) => { e.stopPropagation(); state.effort = ef; state.open = false; render(); };
-      subMenu.append(opt);
+    subRow.innerHTML = `<div class="sender-think-menu__row-name-container"><strong>思考强度</strong><span>${state.effort}</span></div>`;
+    subRow.addEventListener('mouseenter', () => { if (!state.subOpen && state.open) { state.subOpen = true; render(); } });
+    if (state.subOpen) {
+      const subPop = f.d.createElement('div'); subPop.className = 'sender-think-sub-popover';
+      const subMenu = f.d.createElement('div'); subMenu.className = 'sender-think-sub-menu'; subPop.append(subMenu);
+      for (const ef of ['快速', '深度', '极致']) {
+        const opt = f.d.createElement('button'); opt.className = 'sender-think-sub-menu__row';
+        opt.innerHTML = `<span><strong>${ef}</strong><em>desc</em></span>${state.effort === ef ? '<svg class="sender-think-sub-menu__check"></svg>' : ''}`;
+        opt.onclick = (e) => { e.stopPropagation(); state.effort = ef; state.open = false; state.leaving = true; state.subOpen = false; render(); };
+        subMenu.append(opt);
+      }
+      subRow.append(subPop);
     }
     menu.append(subRow); f.d.body.append(pop);
   };
-  btn.onclick = (e) => { e.stopPropagation(); if (!state.open) { state.open = true; render(); } }; // 复现真机：回点不关
-  f.d.body.addEventListener('click', () => { if (state.open) { state.open = false; render(); } }); // 仅 body 外点关闭
+  btn.onclick = (e) => { e.stopPropagation(); if (!state.open) { state.open = true; state.leaving = false; state.subOpen = false; render(); } };
+  f.d.body.addEventListener('click', () => { if (state.open) { state.open = false; state.leaving = true; state.subOpen = false; render(); } });
   try {
     assert.equal(f.a.state(), 'fast');
     await f.a.think(Date.now() + 5000);
-    assert.deepEqual(state, { open: false, model: 'GLM-5.3-Flash', effort: '极致' }); assert.equal(f.a.state(), 'think');
+    assert.deepEqual({ open: state.open, model: state.model, effort: state.effort }, { open: false, model: 'GLM-5.3-Flash', effort: '极致' });
+    assert.equal(f.a.state(), 'think');
     const opt = plain(await f.command({ kind: 'options' }));
     assert.equal(opt.ok, true);
     assert.deepEqual(opt.catalog.models, ['GLM-5.4', 'GLM-5.3', 'GLM-5.3-Flash']);
     assert.deepEqual(opt.catalog.efforts, ['快速', '深度', '极致']);
     assert.equal(state.open, false);
     assert.equal((await f.command({ kind: 'verify', preset: { model: 'GLM-5.4', effort: '深度' } })).ok, true);
-    assert.deepEqual(state, { open: false, model: 'GLM-5.3-Flash', effort: '极致' });
+    assert.deepEqual({ open: state.open, model: state.model, effort: state.effort }, { open: false, model: 'GLM-5.3-Flash', effort: '极致' });
   } finally { f.close(); }
 });
 

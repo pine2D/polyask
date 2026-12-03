@@ -184,7 +184,9 @@
       },
       _modernPopover: function () {
         return [...document.querySelectorAll(".chat-sender-think-popover")].find((el) =>
-          el.getAttribute?.("aria-hidden") !== "true" && el.getBoundingClientRect().height > 0) || null;
+          el.getAttribute?.("aria-hidden") !== "true" &&
+          !el.closest?.('[class*="-leave-active"],[class*="-leave-to"]') &&
+          el.getBoundingClientRect().height > 0) || null;
       },
       _modernEffortByName: function (name) {
         const rows = document.querySelectorAll(".chat-sender-think-popover .sender-think-sub-menu__row, .sender-think-sub-popover .sender-think-sub-menu__row");

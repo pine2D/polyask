@@ -4,7 +4,8 @@
   const S = window.__AMS, a = S?.adapters?.['chatglm.cn'], P = S?.presetDom; if (!a || !P) return;
   const isModern = () => !!a._modernTrigger?.();
   function modernRoot() {
-    const list = [...document.querySelectorAll('.chat-sender-think-popover .sender-think-menu')].filter(P.visible);
+    const list = [...document.querySelectorAll('.chat-sender-think-popover .sender-think-menu')]
+      .filter(el => !el.closest('[class*="-leave-active"],[class*="-leave-to"]') && P.visible(el));
     if (list.length > 1) S.presetFail(); return list[0] || null;
   }
   function legacyRoot() {
@@ -36,7 +37,8 @@
     if (!row) return [];
     if (modernRoot()) {
       const owned = row.querySelector('.sender-think-sub-popover .sender-think-sub-menu');
-      const all = owned ? [owned] : [...document.querySelectorAll('.sender-think-sub-popover .sender-think-sub-menu')];
+      const all = (owned ? [owned] : [...document.querySelectorAll('.sender-think-sub-popover .sender-think-sub-menu')])
+        .filter(el => !el.closest('[class*="-leave-active"],[class*="-leave-to"]'));
       if (all.length !== 1) return [];
       const sub = all[0];
       return [...sub.querySelectorAll('button.sender-think-sub-menu__row')]
@@ -76,9 +78,17 @@
       return { model, effort };
     } catch (_) { return null; }
   };
+  async function ensureLevels(deadline, url) {
+    if (!modernRoot() || levels().length) return levels();
+    const row = owner();
+    if (!row) return [];
+    P.act(deadline, url, () => a._hover(row));
+    await S.waitFor(() => { P.check(deadline, url); return levels().length ? true : null; }, 800, 50, deadline);
+    return levels();
+  }
   a.readPreset = async function (deadline) {
     const url = S.presetContext();
-    try { await open(deadline, url); const current = this.currentPreset(); if (!current) S.presetFail(); return current; }
+    try { await open(deadline, url); await ensureLevels(deadline, url); const current = this.currentPreset(); if (!current) S.presetFail(); return current; }
     finally { await close(deadline, url); }
   };
   async function chooseModel(model, deadline, url) {
@@ -92,7 +102,7 @@
       try {
         const names = P.labels(await open(workDeadline, url)), selected = model ?? current.model;
         if (!names.includes(selected)) S.presetFail(); await chooseModel(selected, workDeadline, url);
-        return { models: names, model: selected, efforts: P.labels(levels(), true), current, primary: 'model', secondary: 'effort' };
+        return { models: names, model: selected, efforts: P.labels(await ensureLevels(workDeadline, url), true), current, primary: 'model', secondary: 'effort' };
       } finally { await close(workDeadline, url); }
     });
   };
@@ -100,7 +110,7 @@
     const url = S.presetContext();
     try {
       P.check(deadline, url); if (!S.presetValid(preset)) S.presetFail();
-      await chooseModel(preset.model, deadline, url); const list = levels();
+      await chooseModel(preset.model, deadline, url); const list = await ensureLevels(deadline, url);
       if (preset.effort === null) { if (list.length) S.presetFail(); }
       else {
         const item = P.unique(list, preset.effort);
