@@ -17,6 +17,7 @@ function loadSiteView({ loadURL = async (_url: string) => {} } = {}) {
   const contents = Object.assign(new EventEmitter(), {
     id: 7, isDestroyed: () => false, getURL: () => "https://claude.ai/new",
     getBackgroundThrottling: () => false, setBackgroundThrottling() {}, reload() {}, setWebRTCIPHandlingPolicy() {},
+    insertCSS: async () => "css-1", removeInsertedCSS: async () => {},
     setWindowOpenHandler: (handler: typeof openHandler) => { openHandler = handler; },
     loadURL: (url: string) => { loads.push(url); return loadURL(url); }
   });

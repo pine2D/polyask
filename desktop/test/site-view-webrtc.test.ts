@@ -24,6 +24,7 @@ function siteViewFactory() {
       this.webContents = Object.assign(new EventEmitter(), {
         id: nextId++, isDestroyed: () => false, getURL: () => "https://claude.ai/new",
         getBackgroundThrottling: () => false, setBackgroundThrottling() {}, reload() {},
+        insertCSS: async () => "css-1", removeInsertedCSS: async () => {},
         setWindowOpenHandler() {},
         loadURL: async (url: string) => { calls.push(`load:${url}`); },
         setWebRTCIPHandlingPolicy: (policy: string) => { calls.push(`webrtc:${policy}`); }

@@ -110,7 +110,8 @@ function loadSiteView() {
   const require = createRequire(resolve(__dirname, "../src/main/site-view.ts"));
   const contents = Object.assign(fakeContents(7), {
     getURL: () => "https://claude.ai/new",
-    setWindowOpenHandler() {}, loadURL: async () => {}, reload() {}, setWebRTCIPHandlingPolicy() {}
+    setWindowOpenHandler() {}, loadURL: async () => {}, reload() {}, setWebRTCIPHandlingPolicy() {},
+    insertCSS: async () => "css-1", removeInsertedCSS: async () => {}
   });
   const module = { exports: {} as any };
   runInNewContext(transformSync(readSource("src/main/site-view.ts"), { loader: "ts", format: "cjs" }).code, {
