@@ -2,6 +2,7 @@ import { TierPresetSettings } from "./tier-preset-settings";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { DesktopCopy } from "../shared/copy";
+import type { SiteKey } from "../shared/contracts";
 import { formatCopy } from "../shared/copy";
 import { formatDateTime } from "../shared/format";
 import { CLEAR_REMOTE_CONFIRMATION, type SyncStatus } from "../shared/sync";
@@ -55,6 +56,7 @@ interface SettingsWorkspaceProps {
   readonly onDisplayChange?: (preferences: DisplayPreferences) => Promise<void>;
   readonly preferenceSync?: PreferenceSyncSettingsState;
   readonly initialSection?: SettingsTarget;
+  readonly presetSite?: SiteKey;
   readonly onOpenShortcuts?: () => void;
   readonly onOpenGuide?: () => void;
   readonly operationBusy?: boolean; // 群发、综合、新会话、站点参与切换进行中：代理写操作须经 OperationGate，此时禁用（spec §3.4、§6.2）
@@ -252,6 +254,7 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
         </SettingsCategoryPanel>
         <SettingsCategoryPanel category="models" active={currentSection === 'models'} title={labels.models}>
           {props.preferenceSync ? <TierPresetSettings copy={props.copy} snapshot={props.preferenceSync.snapshot}
+            presetSite={props.presetSite} presetSiteRequest={props.sectionRequest}
             disabled={busy || closeLocked || props.operationBusy} resetKey={localResetRevision} onFeedback={props.onAnnounce} /> : null}
         </SettingsCategoryPanel>
         <SettingsCategoryPanel category="interaction" active={currentSection === 'interaction'} title={labels.interaction}>

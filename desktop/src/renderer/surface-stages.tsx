@@ -69,7 +69,7 @@ export interface SettingsStageProps {
   readonly onSyncStatus: (status: SyncStatus) => void;
   readonly onBlockingChange: (blocking: boolean) => void;
   readonly operationBusy: boolean;
-  readonly settingsSection: { readonly section: SettingsTarget; readonly request: number };
+  readonly settingsSection: { readonly section: SettingsTarget; readonly request: number; readonly presetSite?: SiteKey };
   readonly display: ReturnType<typeof useDisplayPreferences>;
   readonly preferences: ReturnType<typeof useSyncedPreferences>;
   readonly commandActions: { current: CommandActions };
@@ -85,7 +85,7 @@ export function SettingsStage(props: SettingsStageProps): React.JSX.Element {
   } = props;
   return (
     <SettingsWorkspace copy={copy} locale={locale} runtime={runtime} status={syncStatus} onBlockingChange={onBlockingChange} operationBusy={operationBusy}
-      initialSection={settingsSection.section} sectionRequest={settingsSection.request}
+      initialSection={settingsSection.section} presetSite={settingsSection.presetSite} sectionRequest={settingsSection.request}
       display={display.value} onDisplayChange={display.save}
       preferenceSync={preferences.settings}
       completionNotifications={preferences.completionNotifications}

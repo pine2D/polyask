@@ -122,6 +122,8 @@ export interface WorkbenchMainStageProps {
   readonly collectAndCompare: (() => Promise<void>) | undefined;
   readonly showGroupMenu: () => Promise<void>;
   readonly showMoreMenu: () => Promise<void>;
+  readonly calibrateSites?: ReadonlySet<SiteKey>;
+  readonly onCalibrateTier?: (site: SiteKey) => void;
   readonly onOpenArchiveFromHistory: (recordId: string, mode: "read" | "compare") => void;
 }
 
@@ -138,7 +140,7 @@ export function WorkbenchMainStage(props: WorkbenchMainStageProps): React.JSX.El
     templates, taskSetup, retryReview, pageClose, batchPageClose, pendingNewSession, onConfirmNewSessionDontAsk,
     changeSurface, changePanelState, openPanel, changeDrawerOpen, refreshSiteHealth,
     setAnnouncement, setMode, changeTier, submit, collectAndCompare, showGroupMenu, showMoreMenu,
-    onOpenArchiveFromHistory
+    calibrateSites, onCalibrateTier, onOpenArchiveFromHistory
   } = props;
   const { images, open: imageTrayOpen } = imageSelection;
   const progressValue: QuestionRunProgress | null = runProgress.value;
@@ -302,6 +304,8 @@ export function WorkbenchMainStage(props: WorkbenchMainStageProps): React.JSX.El
         uncertainSites={broadcast.uncertainSites}
         retryDisabled={runState !== "idle" || auxiliaryBusy}
         onRetry={retryReview.request}
+        calibrateSites={calibrateSites}
+        onCalibrateTier={onCalibrateTier}
         history={siteNavigationHistory}
         onBack={(site) => shell.stepHistory(-1, site)}
       />

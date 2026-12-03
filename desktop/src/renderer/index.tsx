@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import type { LayoutMode, SiteDefinition } from "../shared/contracts";
+import type { LayoutMode, SiteDefinition, SiteKey } from "../shared/contracts";
 import { formatCopy, getCopy, resolveLocale } from "../shared/copy";
 import type { PromptLibraryState } from "../shared/prompt-library";
 import {
@@ -18,7 +18,7 @@ import type { RuntimeInfo } from "../shared/runtime";
 import { describeStatus } from "../shared/status-copy";
 import type { SyncStatus } from "../shared/sync";
 import { buildAppCommands } from "./app-commands";
-import { INITIAL_LAYOUT, loadBootstrap, type BootstrapPhase } from "./bootstrap-model";
+import { INITIAL_LAYOUT, INITIAL_LIBRARY, INITIAL_RUNTIME, INITIAL_SYNC, loadBootstrap, type BootstrapPhase } from "./bootstrap-model";
 import { broadcastFeedback } from "./broadcast-feedback";
 import { ExclusiveActionLock } from "./broadcast-flow-state";
 import { executeCommand, type CommandActions } from "./command-dispatcher";
@@ -57,6 +57,7 @@ import { useSyncedPreferences } from "./use-synced-preferences";
 import { useSyncedSiteParticipation } from "./use-synced-site-participation";
 import { useTaskSetup } from "./use-task-setup";
 import { useTemplateDeletion } from "./use-template-deletion";
+import { useTierCalibration } from "./use-tier-calibration";
 import { useWorkbenchConfirmations } from "./use-workbench-confirmations";
 import { useWorkspaceFlow } from "./use-workspace-flow";
 import { useWorkspaceMotion } from "./use-workspace-motion";
@@ -73,12 +74,6 @@ const INITIAL_DISPLAY = loadDisplayPreferences(
   window.localStorage,
   window.matchMedia("(pointer: coarse)").matches
 );
-const INITIAL_SYNC: SyncStatus = {
-  state: "idle", connected: false, pending: 0, errorCount: 0,
-  readOnly: false, oauthConfigured: false, secureTokenStorage: true
-};
-const INITIAL_RUNTIME: RuntimeInfo = { version: "", distribution: "installed" };
-const INITIAL_LIBRARY: PromptLibraryState = { templates: [], history: [] };
 
 applyDisplayDensity(document.documentElement, INITIAL_DISPLAY);
 
@@ -115,7 +110,7 @@ function App(): React.JSX.Element {
   const closeQuestionHistory = (): void => { setQuestionReadRequest(null); setQuestionHistoryOpen(false); };
   const [settingsBlocking, setSettingsBlocking] = useState(false);
   const blockSettings = useCallback((value: boolean) => { if (value) commandActions.current = {}; setSettingsBlocking(value); }, []);
-  const [settingsSection, setSettingsSection] = useState<{ section: SettingsTarget; request: number }>({ section: "appearance", request: 0 });
+  const [settingsSection, setSettingsSection] = useState<{ section: SettingsTarget; request: number; presetSite?: SiteKey }>({ section: "appearance", request: 0 });
   const [commandMode, setCommandMode] = useState<CommandPaletteMode>("commands");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(INITIAL_SYNC);
   const [runtime, setRuntime] = useState<RuntimeInfo>(INITIAL_RUNTIME);
@@ -161,6 +156,7 @@ function App(): React.JSX.Element {
   const runProgress = useQuestionRunProgress(broadcast.runId, bootstrapProgress);
   const display = useDisplayPreferences(INITIAL_DISPLAY, () => setAnnouncement(copy.displayPreferencesFailed));
   const preferences = useSyncedPreferences({ display: display.value, onDisplay: display.accept, onPersistenceFailure: () => setAnnouncement(copy.preferencesSaveFailed) });
+  const tierCalibration = useTierCalibration(statuses, broadcast.runId, broadcast.retrySites, preferences.settings.snapshot);
   const { pageClose, batchPageClose, retryReview, invalidateConfirmations } = useWorkbenchConfirmations({
     copy, sites, broadcast, workspaceFlow, actionLock: actionLock.current!, commandActions,
     runState, auxiliaryBusy, participationPending: participation.pending, draftBlocking: draftConfirmation.blocking, syncConnected: syncStatus.connected,
@@ -196,6 +192,7 @@ function App(): React.JSX.Element {
     const offStatus = shell.onStatus((status) => {
       setStatuses((current) => ({ ...current, [status.site]: status }));
       broadcast.acceptStatus(status);
+      tierCalibration.acceptStatus(status);
       // 站点自己发起的主帧导航（点登录跳 auth、被 302 到外部页）会把阶段打回 loading。
       // 此时旧的健康结论已不成立，必须失效——否则面板会长期展示一个过期的「可提问」。
       // 失效信号已经在这条 status 里，不需要新 IPC 通道。
@@ -290,10 +287,11 @@ function App(): React.JSX.Element {
       try { await action(); } finally { setAuxiliaryBusy(false); }
     });
   };
-  const changeTier = tierChangeAction({ copy, sites, run: runAuxiliary, change: workspaceFlow.changeTier, announce: setAnnouncement });
+  const applyTier = tierCalibration.wrap(workspaceFlow.changeTier);
+  const changeTier = tierChangeAction({ copy, sites, run: runAuxiliary, change: applyTier, announce: setAnnouncement });
   const taskSetup = useTaskSetup({ templates: promptLibrary.templates, groups: workspace.groups, sites, prompt: text, imageCount: imageSelection.images.length,
     getIntent: () => `${draftRevision.current}:${imageSelection.intent()}`, busy: () => runState !== "idle" || auxiliaryBusy,
-    lock: actionLock.current!, participation, changeTier: workspaceFlow.changeTier, onApply: setText,
+    lock: actionLock.current!, participation, changeTier: applyTier, onApply: setText,
     onApplied: () => { setAnnouncement(copy.taskSetupApplied); focusPromptForEditing(promptRef, composer.setExpanded); },
     onBlockingChange: (blocking, owner) => draftConfirmation.change(blocking, owner, changeSurface) });
   const { collectAndCopy, collectSynthesis, collectAndCompare: captureComparison } = archiveFlow.createCollectionActions(runAuxiliary, setAnnouncement);
@@ -316,6 +314,7 @@ function App(): React.JSX.Element {
   const onLocalReset = (): void => {
     void preferences.refresh();
     workspaceFlow.invalidate();
+    tierCalibration.reset();
     invalidateConfirmations();
     runProgress.invalidate();
     setBootstrapProgress(null);
@@ -328,8 +327,8 @@ function App(): React.JSX.Element {
   };
 
   const openCommandSurface = (mode: CommandPaletteMode): void => { setCommandMode(mode); changeSurface("commands"); };
-  const openSettings = (section: SettingsTarget): void => {
-    setSettingsSection((value) => ({ section, request: value.request + 1 }));
+  const openSettings = (section: SettingsTarget, presetSite?: SiteKey): void => {
+    setSettingsSection((value) => ({ section, request: value.request + 1, presetSite }));
     changeSurface("settings");
   };
   useProxyPendingNotice(copy, () => openSettings("proxy"));
@@ -383,6 +382,8 @@ function App(): React.JSX.Element {
         pendingNewSession, onConfirmNewSessionDontAsk: () => { void preferences.onConfirmation("newSessionConfirm", false); },
         changeSurface, changePanelState, openPanel, changeDrawerOpen, refreshSiteHealth, setAnnouncement,
         setMode, changeTier, submit, collectAndCompare, showGroupMenu, showMoreMenu,
+        calibrateSites: tierCalibration.sites,
+        onCalibrateTier: (site) => openSettings("model-presets", site),
         onOpenArchiveFromHistory: (recordId, mode) => archiveFlow.openFromHistory(recordId, mode)
       }}
     />

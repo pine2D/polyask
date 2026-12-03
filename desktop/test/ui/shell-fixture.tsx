@@ -252,8 +252,10 @@ function Fixture(): React.JSX.Element {
     <SiteFrames copy={copy} sites={SITES} statuses={statuses} selected={new Set(selected)} history={{}}
       layout={{ mode: 'overview', focused: 'claude', page: 0, pageCount: 3,
         placements: SITES.slice(0, 2).map((site, i) => ({ key: site.key,
-          bounds: { x: 340, y: 240 + i * 200, width: innerWidth - 360, height: 180 } })) }}
+          bounds: { x: 340, y: 240 + i * 200, width: query.has('narrowTile') ? 220 : innerWidth - 360, height: 180 } })) }}
       participating={new Set(participation.participating)} participationBusy={participation.pending || !!query.get('sending')}
+      calibrateSites={query.has('calibrate') ? new Set<SiteKey>(['claude']) : undefined}
+      onCalibrateTier={site => { document.body.dataset.calibratedSite = site; }}
       onToggle={site => { void participation.toggle(site); }} onFocus={noop} onReload={noop} onBack={noop} />
     {selected.length === 0 ? (
       <InitialSitePicker copy={copy} sites={SITES} firstRun={query.get('firstRun') !== '0'}

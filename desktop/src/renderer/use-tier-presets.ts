@@ -14,6 +14,7 @@ interface PresetNotice { readonly mode?: PresetMode; readonly text: string; read
 export interface TierPresetSettingsProps {
   readonly copy: DesktopCopy; readonly snapshot?: PreferenceSnapshot | null; readonly disabled?: boolean;
   readonly resetKey?: number; readonly onFeedback?: (message: string) => void;
+  readonly presetSite?: SiteKey; readonly presetSiteRequest?: number;
 }
 const MODES = ['fast', 'think'] as const;
 const values = (snapshot: PreferenceSnapshot | null | undefined, site: SiteKey) => ({

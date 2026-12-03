@@ -5,24 +5,42 @@ import { formatCopy } from '../shared/copy';
 import { presetLabel, type PresetMode } from '../shared/tier-presets';
 import { ConfirmDialog } from './confirm-dialog';
 import { registerDecisionNavigationGuard } from './decision-navigation';
+import { TierPresetOverview } from './tier-preset-overview';
 import { sameDraft, useTierPresets, type TierPresetSettingsProps } from './use-tier-presets';
 
 const SETTINGS_COMMANDS = new Set(['open-settings', 'open-display-settings', 'open-data-settings', 'open-drive-diagnostics']);
 export function TierPresetSettings(props: TierPresetSettingsProps): React.JSX.Element {
-  const { copy } = props, [site, setSite] = useState<SiteKey>('claude'), form = useTierPresets(props, site);
+  const { copy } = props;
+  const [site, setSite] = useState<SiteKey>(() =>
+    props.presetSite && SITE_KEYS.includes(props.presetSite) ? props.presetSite : 'claude');
+  const form = useTierPresets(props, site);
   const siteNames: Record<SiteKey, string> = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', deepseek: 'DeepSeek', kimi: 'Kimi',
     doubao: copy.draftSiteDoubao, qianwen: copy.draftSiteQianwen, yuanbao: copy.draftSiteYuanbao, chatglm: copy.draftSiteChatglm };
   const [leaveOpen, setLeaveOpen] = useState(false), navigation = useRef<(() => void) | null>(null);
+  const lastPresetRequest = useRef(props.presetSiteRequest ?? 0);
   const dirty = !sameDraft(form.drafts.fast, form.saved.fast) || !sameDraft(form.drafts.think, form.saved.think);
-  const latest = useRef({ dirty, saving: false });
-  latest.current = { dirty, saving: form.pending?.kind === 'save' || form.pending?.kind === 'reset' };
+  const latest = useRef({ dirty, saving: false, site });
+  latest.current = { dirty, saving: form.pending?.kind === 'save' || form.pending?.kind === 'reset', site };
   useEffect(() => registerDecisionNavigationGuard((action, intent) => {
     if (navigation.current || latest.current.saving) return;
     if (!latest.current.dirty || (intent?.kind === 'command' && SETTINGS_COMMANDS.has(intent.id))) { action(); return; }
     navigation.current = action; setLeaveOpen(true);
   }), []);
   useEffect(() => { if (!dirty) { navigation.current = null; setLeaveOpen(false); } }, [dirty]);
+  useEffect(() => {
+    const req = props.presetSiteRequest ?? 0;
+    if (req === lastPresetRequest.current) return;
+    lastPresetRequest.current = req;
+    const next = props.presetSite;
+    if (!next || !SITE_KEYS.includes(next) || next === latest.current.site || latest.current.saving) return;
+    if (latest.current.dirty) { navigation.current = () => setSite(next); setLeaveOpen(true); }
+    else setSite(next);
+  }, [props.presetSite, props.presetSiteRequest]);
   const blocked = !!props.disabled || !!form.pending || !props.snapshot;
+  const selectSite = (next: SiteKey) => {
+    if (blocked || !SITE_KEYS.includes(next) || next === site) return;
+    if (dirty) { navigation.current = () => setSite(next); setLeaveOpen(true); } else setSite(next);
+  };
   const feedback = (mode?: PresetMode) => {
     const notice = form.notice?.mode === mode ? form.notice : null;
     return <p id={mode ? `${site}-${mode}-status` : 'tier-presets-status'} className="tier-preset-feedback"
@@ -31,11 +49,11 @@ export function TierPresetSettings(props: TierPresetSettingsProps): React.JSX.El
   return <section className="settings-card settings-display tier-presets" aria-labelledby="tier-presets-title" aria-busy={!!form.pending}>
     <h2 id="tier-presets-title" tabIndex={-1}>{copy.presetTitle}</h2>
     <p>{copy.presetDescription}</p>
+    <TierPresetOverview copy={copy} snapshot={props.snapshot} activeSite={site} siteNames={siteNames} disabled={blocked} onSelectSite={selectSite} />
     <div className="tier-preset-source">
     <label className="tier-preset-site" htmlFor="tier-preset-site">{copy.presetSite}
       <select id="tier-preset-site" className="settings-control" value={site} disabled={blocked} onChange={event => {
-        const next = event.target.value as SiteKey; if (blocked || !SITE_KEYS.includes(next) || next === site) return;
-        if (dirty) { navigation.current = () => setSite(next); setLeaveOpen(true); } else setSite(next);
+        selectSite(event.target.value as SiteKey);
       }}>{SITE_KEYS.map(key => <option key={key} value={key}>{siteNames[key]}</option>)}</select>
     </label>
     <div className="settings-actions"><button type="button" className="settings-control" data-preset-action="refresh" disabled={blocked}

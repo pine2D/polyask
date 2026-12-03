@@ -39,6 +39,8 @@ interface SiteFramesProps {
   readonly uncertainSites?: readonly SiteKey[];
   readonly retryDisabled?: boolean;
   readonly onRetry?: (site: SiteKey) => void;
+  readonly calibrateSites?: ReadonlySet<SiteKey>;
+  readonly onCalibrateTier?: (site: SiteKey) => void;
   readonly onBack: (site: SiteKey) => void;
 }
 
@@ -74,6 +76,10 @@ export function SiteFrames(props: SiteFramesProps): React.JSX.Element {
           const nextStep = isUncertain ? copy.retryUnconfirmed : null;
           const stateHint = nextStep ? `${statusText} · ${nextStep}` : statusText;
           const retryLabel = formatCopy(uncertain ? copy.retryReviewSite : copy.retrySite, {site: site.label});
+          const showRetry = Boolean(props.retrySites?.includes(site.key));
+          const showCalibrate = Boolean(!showRetry && props.calibrateSites?.has(site.key) && props.onCalibrateTier
+            && !["loading", "sending", "failed", "crashed"].includes(status.phase));
+          const calibrateLabel = formatCopy(copy.siteCalibrateHint, { site: site.label });
           return (
             <article
               className={`tile-frame phase-${status.phase}`}
@@ -98,9 +104,12 @@ export function SiteFrames(props: SiteFramesProps): React.JSX.Element {
                 <span className="site-status-dot priority-p0" data-hint={stateHint} aria-hidden="true" />
                 <span className="tile-status-sr sr-only">{stateHint}</span>
                 {attentionText && <span className="site-state priority-p0" data-hint={stateHint}>{attentionText}</span>}
-                {props.retrySites?.includes(site.key) ? <button type="button" className="site-retry" disabled={props.retryDisabled}
+                {showRetry ? <button type="button" className="site-retry" disabled={props.retryDisabled}
                   data-hint={uncertain ? copy.retryUnconfirmed : retryLabel}
                   aria-label={retryLabel} onClick={() => props.onRetry?.(site.key)}>{uncertain ? copy.retryReviewCompact : copy.retryCompact}</button> : null}
+                {showCalibrate ? <button type="button" className="site-calibrate"
+                  data-hint={calibrateLabel} aria-label={calibrateLabel}
+                  onClick={() => props.onCalibrateTier?.(site.key)}>{copy.siteCalibrate}</button> : null}
                 <span className="tile-actions priority-p2">
                   {/* 点了回答里的站内链接之后此前完全没有退路——唯一脱身办法是「新会话」，会丢掉当前对话。
                       只在该站真有历史可退时才出现，免得摆一个点了没反应的按钮。 */}

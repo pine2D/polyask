@@ -17,6 +17,31 @@
 .tier-presets .tier-preset-feedback:empty { display: none; }
 .tier-presets .tier-preset-feedback[data-tone="error"], .tier-presets .tier-preset-unavailable { color: var(--danger-ink); }
 .tier-presets .tier-preset-feedback[data-tone="success"] { color: var(--success-ink); }
+.tier-preset-overview {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  margin-block: var(--space-3);
+}
+@media (max-width: 560px) {
+  .tier-preset-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tier-preset-overview-item {
+  min-width: 0; min-height: 36px; padding: 5px 8px;
+  display: grid; gap: 2px; align-content: center; text-align: start;
+  border: 1px solid var(--plat-ink); border-radius: 0;
+  background: var(--plat-g200); color: var(--text);
+  box-shadow: inset 1px 1px 0 var(--plat-hi), inset -1px -1px 0 var(--plat-dark-bevel);
+  font-size: 12px; line-height: 1.25;
+}
+.tier-preset-overview-item:hover:not(:disabled, :active, [aria-pressed="true"]) { background: var(--panel); }
+.tier-preset-overview-item[aria-pressed="true"] {
+  background: var(--plat-pressed-bg); color: var(--plat-pressed-fg);
+  box-shadow: var(--plat-btn-bevel-pressed), inset 0 0 0 1px var(--active-bar);
+}
+.tier-preset-overview-item:disabled { opacity: 0.55; box-shadow: none; }
+.tier-preset-overview-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tier-preset-overview-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tier-preset-overview-summary { font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tier-preset-overview-item[data-customized="true"] .tier-preset-overview-summary { font-weight: 600; }
 .tier-preset-source {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3);
   margin-block: var(--space-3); padding: var(--space-3);
@@ -44,6 +69,7 @@
 .tier-preset-site select { width: 100%; min-width: 0; }
 .tier-preset-fields[data-single="true"] { grid-template-columns: minmax(0, 1fr); }
 @media (forced-colors: active) {
-  .tier-presets [data-preset-saved], .tier-preset-source, .tier-presets-help { border-color: CanvasText; background: Canvas; box-shadow: none; }
+  .tier-presets [data-preset-saved], .tier-preset-overview-item, .tier-preset-source, .tier-presets-help { border-color: CanvasText; background: Canvas; color: CanvasText; box-shadow: none; }
+  .tier-preset-overview-item[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; }
   .tier-preset-fields select, .tier-preset-site select { border-color: CanvasText; background: Canvas; box-shadow: none; }
 }

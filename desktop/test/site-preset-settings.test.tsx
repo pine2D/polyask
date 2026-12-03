@@ -124,3 +124,36 @@ test('Gemini settings refresh flags renamed labels as unavailable without silent
     assert.equal(button(h, 'save', 'think').disabled, false);
   } finally { await h.close(); setShellApi(null); }
 });
+
+test('9-site overview renders saved summary without reading webpages and external presetSite jump respects dirty drafts', async () => {
+  const f = api();
+  const h = await mountDom(<TierPresetSettings copy={copy} snapshot={f.state()} presetSite="chatgpt" presetSiteRequest={1} />);
+  try {
+    assert.equal(f.reads.length, 0, 'overview strip must never poll webpages');
+    assert.equal((h.document.getElementById('tier-preset-site') as HTMLSelectElement).value, 'chatgpt');
+    const items = [...h.document.querySelectorAll<HTMLButtonElement>('[data-overview-site]')];
+    assert.equal(items.length, 9, 'all 9 sites shown in overview');
+    const claudeItem = h.document.querySelector<HTMLButtonElement>('[data-overview-site="claude"]')!;
+    assert.equal(claudeItem.dataset.customized, 'true');
+    assert.match(claudeItem.textContent!, /Fable 5\.2/);
+    const geminiItem = h.document.querySelector<HTMLButtonElement>('[data-overview-site="gemini"]')!;
+    assert.equal(geminiItem.dataset.customized, 'false');
+
+    // Clicking an overview tile switches site cleanly.
+    await h.click(geminiItem);
+    assert.equal((h.document.getElementById('tier-preset-site') as HTMLSelectElement).value, 'gemini');
+
+    // Repeated external presetSite jump while mounted switches without remounting.
+    await h.render(<TierPresetSettings copy={copy} snapshot={f.state()} presetSite="kimi" presetSiteRequest={2} />);
+    assert.equal((h.document.getElementById('tier-preset-site') as HTMLSelectElement).value, 'kimi');
+
+    // Dirty draft blocks external jump with ConfirmDialog until explicitly confirmed.
+    await h.click(button(h, 'current', 'fast'));
+    await h.render(<TierPresetSettings copy={copy} snapshot={f.state()} presetSite="doubao" presetSiteRequest={3} />);
+    assert.equal((h.document.getElementById('tier-preset-site') as HTMLSelectElement).value, 'kimi');
+    assert.equal(h.document.querySelector('[role="dialog"]') === null, false);
+    const discard = [...h.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(el => el.textContent === copy.presetDiscard)!;
+    await h.click(discard);
+    assert.equal((h.document.getElementById('tier-preset-site') as HTMLSelectElement).value, 'doubao');
+  } finally { await h.close(); setShellApi(null); }
+});

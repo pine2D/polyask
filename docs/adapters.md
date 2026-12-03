@@ -28,7 +28,6 @@
 | `selection(mode)` | | 同步只读 | 返回 `{outcome, observed?, model?}`；`preferred`/`alternative` 需精确模型及目标模式证据，`mode_only` 只证明模式，其他为 `unconfirmed`。不得开菜单或复用上轮缓存；未实现时由 `state()` 提供模式证据 |
 | `currentPreset()` | | 同步只读 | 九站精确 `{model, effort}` 或 null；model 可表示实际模式/功能，effort=null 表示无第二维；不得打开菜单 |
 | `readPreset(deadline)` | | `async` | 显式预设交互中按需开菜单取得精确当前选择，随后关闭；不能由普通状态/巡检调用 |
-| `presetForTier(preset, deadline)` | | `async` | Gemini 即时切档和群发时将旧模型标签对应到当前行。Task 仅有模型时可省略强度，复读后回传 `alternative`。设置保存仍要求精确组合 |
 | `presetOptions(model?, deadline)` | | `async` | 按需读取可见模型与指定模型的强度目录，成功或失败均尝试恢复原组合；未恢复不得返回成功 |
 | `applyPreset(preset, deadline)` | | `async` | 九站自定义组合，精确匹配网页两维标签并复读，不按排序或粗档位代替；缺失/歧义/禁用一律抛错 |
 | `diagnose()` | ✓ | 同步 | 锚点命中报告，供巡检标芯片。只列**常驻**控件，会随对话阶段消失的控件不许列（否则巡检恒红误报）。**每条检查必须带 `kind`**，见下方「检查项的 `kind`」 |
@@ -113,7 +112,8 @@ Claude / ChatGPT / Gemini / 千问 究竟命中通用链的哪一步（原生点
 
 ## 切档（`runMode` / `resolveTier`）
 
-- `tier.js` 将动作与只读确认分开：沿用适配器最多两次动作尝试（仅首次抛错时重试）。动作可返回本次菜单内实际复读的选择证据，成功收尾且未超时后才校验；当前只读状态明确相反时仍拒绝。内部 `runModeAction` 成功返回 `{selection}`、失败返回 false，避免把畸形布尔回包当作成功。无动作证据时最多等 800ms 读取只读证据；显式畸形回包不由旧状态补成成功。不因 `state()==null` 再次点击，不把动作证据保存到 `state()` 或下次调用。`runMode(mode, silent?, deadline?)` 仅在已确认目标模式时返回 true。
+- `tier.js` 将动作与只读确认分开：沿用适配器最多两次动作尝试（仅首次抛错时重试）。动作可返回本次菜单内实际复读的选择证据，成功收尾且未超时后才校验；当前只读状态明确相反或返回了明确不同的模型名时仍拒绝（B6 冲突拦截）。内部 `runModeAction` 成功返回 `{selection}`、失败返回 false，避免把畸形布尔回包当作成功。无动作证据时最多等 800ms 读取只读证据；显式畸形回包不由旧状态补成成功。不因 `state()==null` 再次点击，不把动作证据保存到 `state()` 或下次调用。`runMode(mode, silent?, deadline?)` 仅在已确认目标模式时返回 true。
+- `tier-policy.js`（位于 `preset-dom.js` 之后）集中维护跨站无版本号排序纯函数（`pickNativeFlagship`、`pickByRank` 等），供各站内置推荐按能力/版本演进择优，避免新版本上线即失效。
 - `selection-match.js` 只匹配站点限定语义的可见、启用候选，支持显式别名、空白/零宽/连字符归一；同名歧义直接拒绝。首版由千问与 ChatGPT 使用，不凭版本号、Pro/Max 等名字推断能力，也不自动选择未登记模型。
 - 切档结果独立于发送结果：`selection.requested` 记录目标，`outcome` 区分 `preferred` / `alternative` / `mode_only` / `unconfirmed`。精确结果须有受限单行模型名和一致的 `observed`；畸形证据降为未确认。未实现精确 `selection()` 的站仅产出 `mode_only`，豆包使用本次动作证据、其余使用 `state()`，不声称精确模型；ChatGPT 的 `alternative` 仅用于显式登记的备用模型。
 - **先等输入框出现再切档**：未就绪返回 `composer_not_found`——`desktop/src/main/broadcast.ts` 把它与 `not_ready` 一起列进 `RETRIABLE`，在同一 deadline 内轮询重试（其它任何码，含新增的，默认不可重试）；提交成功但档位未确认时回 `tier_unconfirmed`（绿点带警示，不谎报全绿）。
@@ -225,6 +225,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 - **本站主卷**为 `adapters-chatgpt.js`，Default 组合与确认拆到 `chatgpt-default.js`，在 preload 中紧随主卷加载；Claude 在 `adapters-claude.js`、Gemini 在 `adapters-gemini.js`。分卷登记见本文「加新站点」。
 - **旧菜单策略保留**：think = `_selectModel()`（显式优先 GPT-6，账号未提供时使用已知备用 GPT-5.6 Sol） + `_pickEdge(true)`（当前滑块最高可用端点）；fast = 同模型 + `_pickEdge(false)`（最低端点）。不把 GPT-6.1 Sol/Astra 加为旧 GPT-6 的别名；重复、未知或不可用候选不得猜测点击。
+- **2026-12 五格 `Latest` 与折叠侧栏补丁**：菜单支持 `Latest`（优先于 `GPT-6` / `GPT-5.6 Sol`），5 格滑块为 `6.2 Instant / Medium / High / Extra High / 6 Pro`，内置思考取最右 `6 Pro`、快速取 `6.2 Instant`，同时剥离到期副标题（如 `Leaving on December 23`）以免破坏精确匹配。`chatgpt-preset-slider.js` 在视图切换器给出非通用完整标签且 `aria-describedby` 位次同步时启用原位读标（B2），避免遍历 15+ 次菜单开关；非 Pro 自定义预设在 5 格滑块上严禁踏入末格 `6 Pro`（B1），未命中时在预算内回滚起始位次。另由 `main/site-compat-css.ts` 在 `chatgpt.com` 主帧 `did-finish-load` 注入 4 行 CSS 消除折叠悬停侧栏的左/上外边距间隙，避免移向右上角固定按钮时触发误关。
 - **Work 的 Default 六格**（2026-11-18 Linux/WSL 真机）。依次为 GPT-6 Luna High、GPT-6.2 Sol Light、GPT-6.2 Sol Medium、GPT-6.2 Astra Light、GPT-6.2 Astra Medium、GPT-6.2 Astra Extra High。快速取第二格 **1/5**，思考取最右 **5/5**。11 月 3 日用户页面的同一位置分别为 GPT-6.1 Sol Light 和 GPT-6 Astra Extra High，两种目录均按闭合标签报告实际版本。切换须选中唯一可用的 Default，再核对 0..5 范围、目标位置与闭合后的完整组合。缺项、歧义或组合不符均报未确认。
 - **双面板归属**：先以入口 `aria-controls`、菜单 `aria-labelledby` 双向关联定位；`data-active=false` / `aria-hidden=true` 祖先内的控件不参与动作。模型列表展开后，非活动 Power 仍可能有矩形尺寸且带 disabled，根菜单不能依赖可操作 Power 才定位。新版 Power 挂 `data-reasoning-slider`，内层为 `data-model-picker-power-slider`；滑块内部 thumb 的 `aria-hidden=true` 不阻止只读数值，交互仍聚焦外层 Power。活动模型项复读后可重选已确认模型以返回滑块，未知控件不得尝试。
 - `state()` 的 Default 证据与自定义预设共用闭合按钮的可见文字。Work 会把整套强度词放进 `aria-hidden` 的测宽节点，Chromium 的 `innerText` 也会读到它们，须剔除后再拼接模型与强度。Luna High、中间档及未知版本返回 null。Default 的 `selection()` 只有读到明确组合才报精确模型，单凭打开的菜单位置返回 unconfirmed。旧菜单仍要求模型与端点同时可读才返回 `preferred` / `alternative`，仅粗模式证据时为 `mode_only`。
@@ -246,6 +247,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### Gemini（`gemini.google.com`，`desktop/src/site-runtime/adapters-gemini.js`）
 
+- **2026-12 无版本号语义排序与严格 Fail-Closed**：内置思考按用途语义优先 `Code & complex work` / `Carbon` + `High`（兼容旧 `4 Argon` / `4 Hydrogen` / 版本无关 `Pro`），内置快速优先 `Deeper analysis` / `Neon` + `Low`（Task 选 `Deeper analysis` 无等级），模型名不再写死版本号。已移除 `carbonNames` / `presetForTier` 静默别名改写与 Task 静默降级：自定义预设名称在网页改名或失效时，在设置页、手动切档与群发三处统一严格报未确认 / 不可用，不悄悄落回推荐或误切档位。
 - **2026-11-21 当前菜单**。Chat 内置快速优先选 4 Neon Low，思考优先选 4 Carbon High。选完重开列表，分别核对模型行和 Thinking level 子菜单的选中项。若首选缺席，沿用下方旧版候选顺序。Task 由 `chat-spark-toggle` 的选中按钮或 `chat-window.is-remy-mode` 识别，快速为 4 Neon，思考为 4 Carbon；两者都复读唯一选中行，缺少目标模型就报告未确认。
 - Windows 正式版截图中的 `The Periodic Table of Gemini` 会高亮正在预览的元素，底部另有 `Use Carbon`。从该浮层的 `List view` 进入模型列表，再选具体的模型行。Linux 开发态和 Windows 隔离实例实测均直接提供列表。列表的 Carbon 主标签已改为 `Code & complex work`；只有当前行的模型名确为 `4 Carbon` 时才接受旧预设 `Most complex work`。Task 使用带强度的 Chat 预设时回读实际模型，报告替代结果；单模型预设可精确确认。
 - 同一账号的窄屏等级项位于 Thinking level 入口内，宽屏则另开一个 `gem-menu`，入口仅通过 `aria-controls` 指向它。两种布局均须从该入口所属的菜单确认 Low 或 High。
@@ -287,6 +289,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 - 档位：think = `_select(/专家$/, "think")`、fast = `_select(/快速$/, "fast")`。**锚定的是后缀不是前缀**——菜单项实测带品牌与版本前缀（`豆包 2.1 Turbo 专家`），写成 `/^专家/` 会一项都匹配不上。**只切 composer 模式按钮的菜单项，无独立思考开关、无模型选择。**
 - `state()` 读模式按钮文本：`/专家$/` 或 `/^豆包\s+[\d.]/`→think、`/快速$/`→fast、**其余 → null**。「超能模式」是**历史档位**（2026-08-31 真机复核菜单只剩 `豆包 快速` / `豆包 2.1 Turbo专家` 两项），`state()` 里**没有它的判定分支**：它若回归会落进「其余 → null」，表现为档位读不出，统一编排保留未确认提示后继续发送。`^豆包\s+版本号` 这条分支是因为选中专家档后按钮只回显 `豆包 2.1 Turbo`、后缀被吃掉（真机 2026-08-26）。
 - `_select(re, expected)` 的第二参是**幂等短路的判据**：先 `state() === expected` 就直接返回，不开菜单。改档位正则时两个参数要一起对，只改正则会让短路永久失效（每次群发都白开一次菜单）。`_modeBtn()` 从候选中取离 composer 最近者，避免撞到侧栏标题；`_select` 最多 3 轮，`openMenu` 展开后对 `[role="menuitem"]` 用**原生 `item.click()`**，每轮 `escMenus()`；按钮缺失或 3 轮未选中都抛异常。
+- **2026-12 闭合态可读回退**：当 `button[data-testid="chat_input_action_model"]` 闭合态直接带有可见模式文案（如 `快速` / `专家`）时，`state()` 零开菜单直接返回对应粗档位；若菜单展开时菜单勾选与按钮文本矛盾则 fail-closed 返回 `null`。
 - **2026-11-02 菜单实测**：品牌前缀消失，两项变为 `快速` / `专家`，仍兼容旧品牌/版本前缀。动作重新打开绑定菜单，读取唯一选中标记后返回本次 `{outcome:"mode_only", observed}`，在 `finally` 中收菜单；统一编排校验该回执，关闭后 `state()` 仍为 null。点击未生效、歧义勾、无关菜单、收尾异常或到期均不能报成功。
 - **2026-10-14 新版图标入口实测**：优先 `button[data-testid="chat_input_action_model"]`；其父触发器有 `data-slot="dropdown-menu-trigger"` / `aria-haspopup="menu"` 与 id，菜单必须 `data-state="open"` 且 `aria-labelledby` 指回该 id。菜单两项为 `豆包 快速` / `豆包 专家`，选中标记是该项直属的 SVG 勾，项目图标为内部 IMG；多枚勾或不属于 model 入口的菜单不作档位证据。动作重取 React 重绘后的按钮，重新打开关联菜单复读，结束收起；隐藏/禁用项不点。关闭后的按钮只有箭头、没有文本/aria-label/title，因此 `state()` 返回 null；此前统一编排会丢失菜单内确认而保留 `unconfirmed` 提示。2026-11-02 将本次动作确认传给统一编排，诊断仍为 control 正常、tier 提示，不影响群发。只读状态不开菜单、不缓存前次读数；旧文本按钮路径保留。
 - `answer()` 从 `[data-message-id]` 中过滤掉自身或子节点带 `justify-end` 的用户消息（AI 消息无右对齐），取末条 → 不在思考块里的第一个 `.md-box-root`。思考块认三种标记（只在本条消息内）：插件节点 `data-plugin-identifier="block_type:10040 | thinking_block.scene:N"`（正文块是 `block_type:10000`）、思考进度区 `data-message-selection-module="thinking_progress"`、类名含 think（`think-collapse-block-<hash>` 等）。思考中展开的步骤标题同样用 MdBox 渲染成 `.md-box-root`，2026-10-04 第 4 轮快照里中途的副本是「正在思考\n\n规划说明结构」。现在没有正文、只有思考块时返回 null（同千问/Kimi），空占位消息仍返回消息本身；思考块折叠常驻而终态不是 MdBox（繁忙/违规提示、卡片、图片）时，取最后一个最外层思考块之后（逐层向上到消息为止）第一个自身不含思考块、有字或有图的兄弟，副本不带思考步骤（回归 `capture-chrome-regress.test.js`）。标记取自豆包前端包与真机 `data-plugin-identifier` 属性；思考中的真机 DOM 尚未直接采到。`attach` 走 `input[type="file"][accept*="png"]`。
@@ -294,6 +297,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### 千问（`www.qianwen.com` / 键 `qianwen.com`，`desktop/src/site-runtime/adapters-qianwen.js`）
 
+- **2026-12 裸 `aria-pressed` 开关与无版本号日常模型**：适配输入区新版裸 `button[aria-pressed]`「思考研究」切换按钮（畸形 `aria-pressed` 如 `mixed` 严格 fail-closed 返回 `null`），并兼容旧菜单/旧按钮形态；内置模型匹配按无版本号日常通用族（`Qwen-快速`、`Qwen<ver>-千问`，排除 `Max`/`Pro`/`Coder`）择优。
 - 2026-11-18 日常页提供 `Qwen-快速` 和 `Qwen3.7-Max`。快速和思考都选支持两种模式的 `Qwen-快速`，再切换“快速”或“思考研究”。旧菜单沿用 `Qwen3.7-千问`。页面只有模式入口时，按下述日常页条件操作。
 - 两档共用 `_MODELS` 的确切名称和别名。切模型后须读回刚点的模型，再读回所选模式。`selection(mode)` 据此报告 `preferred` 和实际模型名。其它模型对应的档位为未知。
 - 模型入口用可见的品牌文字与弹窗触发器定位。顶部的 `.desktop-no-drag` 控件区兼容新版 `Qwen-快速` 和带版本号的 Qwen 标签。延迟水合时也在顶部识别短标签，聊天正文中的模型名不参与匹配。
@@ -306,6 +310,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 - **2026-10-22 上传失败状态**：`[data-testid="input-attachment-list"] .image-thumbnail.error` 是明确失败缩略图，内部仅背景图/图标，没有 img 或 alert 文字。附件确认将它计入新增错误并及时返回 `attachment_failed`，不耗尽群发预算后才误呈提交未确认；这不解决站点自身的上传失败，也不授权自动重试。
 
+- **2026-12 无版本号旗舰与群发不离会话约束**：内置旗舰匹配改为无版本号 `K<major.minor> Pro`（排除 preview/beta/alpha/instant/max），`think = Max`、`fast = Standard`。因 Kimi 跨模型会跳往 `/agent` 离开原会话，群发提交期（`inBroadcast`）若当前模型不符则拒绝导航，带 `tier_unconfirmed` 留原会话提交一次；手动工具栏切档则由 `main/site-tier.ts` 放行单次预期 `/agent` 主帧导航并继续完成切档。`kimi-presets.js` 同时补充退出过渡等待（A2）。
 - 档位（2026-10-24 用户要求与 Linux 开发态真机核对）：**think = K3.1 Pro + Max、fast = K3.1 Pro + Standard**。当前模型菜单为 K3.1 Pro / K2.8 / Instant，K3 已不在菜单；K3.1 Pro 的 Thinking effort 仍为 Standard / High / Max。模型非 K3.1 Pro 时先 `_select("K3.1 Pro")` 再 `_setEffort`：think 用 `/^(Max|极致|最大|最高|最强)$/i`，fast 用 `/^(Standard|标准)$/i`。**`state()` 要求 `_model()` 严格等于 "K3.1 Pro"**，再按 effort 映射两档；High、其它模型及未知标签返回 null，不猜测为预设。中文 Max「极致」沿用 2026-07-21 用户实证，本次真机页面为英文；effort 切换不导航。
 - 锚点：模型入口 `.current-model`（`.name` 读模型名、`.current-effort` 读强度），菜单项 `.model-item`（按 `.name` 精确等值），强度行 `.effort-item`（`.effort-title` 命中 `Thinking|思考|推理`），子菜单项 `.effort-option`（`.effort-name`）。**读到的每一处文本都先过 `_zap()` 剥零宽字符再比**——`_model()` 与 `.model-item` 的比对同样要过（此前只有 effort 两处过，`.name` 带零宽时 `state()` 恒 null、`_select` 抛「目标选项未找到」并把排障误指到 effort）。
 - 换模型会 SPA 路由跳 `/agent?chat_enter_method=change_model`（含会话内切换，会离开会话视图）；该面发送**偶发**对真人也失效（真机连可信打字/点击/Enter 都发不出，判断为站点高峰限流禁用对话）。发送失败诚实报 `submit_unconfirmed` 可 retry，**不要因此改变预设模型映射**。
@@ -318,6 +323,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 ### 元宝（`yuanbao.tencent.com`，**`desktop/src/site-runtime/adapters-yuanbao.js`**）
 
 - **本站单独一卷**：`adapters-cn2.js` 当时贴着 300 行上限，2026-09-15 加模型子菜单逻辑时拆出元宝，现名 `adapters-yuanbao.js`（Kimi / 智谱留在 `cn2`）。
+- **2026-12 原生旗舰快档策略**：原生模型按 `Hy<n>` 无版本号择优（排除第三方 `DeepSeek` 与 `flash`/preview 干扰）。`think` 选最高原生 `Hy<n>` + `Expert`；`fast` 优先留在当前最高原生正式版 `Hy4 + Instant`，仅当该模型不提供 `Instant`（如旧版 `Hy4 preview`）时才回退至次高原生模型 `Hy3 + Instant`。
 - 2026-11-18 模型菜单列出 `Hy4`、`Hy3`、`DeepSeek`。正式版 Hy4 有 Instant、Thinking、Expert 三个模式。思考选 Hy4 + Expert，快速选 Hy3 + Instant。切档时分别检查模型和模式，即使触发器已显示 Instant，也要核对模型。9 月的旧菜单仍可用 Hy4 preview，其唯一模式是 Expert。
 - 模型标题通过 `presetDom.firstText` 单独读取，排除标题后的 New 徽标和说明。目标名称须在可见模型项中唯一且可用，选中后复读 Models 入口中的完整模型名。
 - **模型子菜单**：入口是 `[role=menuitem]`，文本 = `Models`/`模型` + 当前模型名（如 `ModelsHy3`），**只在模式菜单开着时存在**，所以 `_model()` 是打开菜单后才可读；子菜单靠悬停展开：入口 `button[role=menuitem][aria-label="Select model"]` 的 React 处理器只有 `onMouseMove` / `onMouseLeave` / `onClick`（CDP 真机 2026-09-16），**只有合成 `mousemove`（带 clientX/Y）能打开**，`mouseover` / `pointermove` / `click` / 方向键 / Enter 都打不开；`_openModels` 先 `mousemove`，没开再 `click` 兜底，一次不成重来一次。选中模型后**根菜单留着、子菜单收起、按钮立即回显**（Hy4 preview → Expert；切回 Hy3 会恢复上一次的模式）。模型项与模式项同为 `[role=menuitemradio]`、同时在 DOM，靠容器 `aria-label="Model list"`（中文候选 `模型列表`，未验证）区分：`_isMode()` 排除该容器、`_modelItems()` 只取该容器，**两层语义校验缺一不可**（只做文本校验挡不住「模型取名叫深度思考版」，只做容器校验挡不住站点把模型塞进同一层）。选完模型后**重开一次菜单复读入口尾缀**确认，不猜菜单收没收。
@@ -327,6 +333,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### 智谱（`chatglm.cn`，UI 标签「智谱」，站点全名智谱清言，`desktop/src/site-runtime/adapters-cn2.js`）
 
+- **2026-12 新版弹层与外点关闭**：适配新版 `button.think-mode-button` 与 `.chat-sender-think-popover`（`svg.sender-think-menu__check` / `svg.sender-think-sub-menu__check`），菜单打开后按 `["极致", "深度"]` 优先序现查现选（解决懒渲染弹层误退「深度」），关菜单改用 `document.body` 外部点击（新版 Escape 与回点入口均不关），同时保留旧版 `.think-mode-trigger` / `.think-mode-list` 的窄 CSS hover 子菜单豁免（G2）。
 - 档位：think = `_pick("极致", true)`、fast = `_pick("快速", false)`。**「极致」是 2026-08-31 新增的最强档**（描述「全力推理，耗时更长」），think 从「深度」升到它；`_TIERS = ["极致","深度"]` 由强到弱，站点撤掉极致时 `think()` 自动降级点「深度」（不是抛错——深度仍是可用的思考档）。
 - **弹层现在分两段**（真机 2026-08-31）：**模型段**（`GLM-5.3` / `GLM-Flash`，后者描述「5.3-Flash，回复速度快」，当前选中）+ **档位段**（`快速` / `深度` / `极致`），两段**同为 `.think-mode-item`**。`.has-submenu` 那一项是档位段的父项，其名随当前档变。
 - **适配器不选模型**：当前停在哪个模型就用哪个。`_itemByName` 排除 `.has-submenu` 后按 `.item-name` **精确等值**取项，现有六个名字互不重叠——站点若把某个模型改叫「快速」之类，这里会当场错位，要立刻改。

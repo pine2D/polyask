@@ -28,7 +28,11 @@ export const TIER_PRESET_COPY = {
     presetResetHint: 'Clears only this preset’s custom choice without changing the open webpage.',
     presetSyncHint: 'Saved presets sync automatically when Google Drive is connected.',
     presetLeaveTitle: 'Discard unsaved preset?', presetLeaveMessage: 'Leaving discards unsaved changes.',
-    presetKeepEditing: 'Keep editing', presetDiscard: 'Discard', presetCancel: 'Cancel'
+    presetKeepEditing: 'Keep editing', presetDiscard: 'Discard', presetCancel: 'Cancel',
+    siteCalibrate: 'Calibrate', siteCalibrateHint: 'Open tier presets for {site}',
+    presetOverviewTitle: 'All sites', presetOverviewDefault: 'Default',
+    presetOverviewFastShort: 'Fast', presetOverviewThinkShort: 'Think',
+    presetOverviewItemHint: '{site}: Fast {fast}, Think {think}'
   },
   'zh-CN': {
     presetSite: '站点', presetChoice: '选项', presetChooseChoice: '请选择', presetMode: '模式', presetFeature: '功能',
@@ -59,7 +63,11 @@ export const TIER_PRESET_COPY = {
     presetResetHint: '只清除本档自定义项，不改动当前打开的网页。',
     presetSyncHint: '连接 Google Drive 后，各站档位配置随偏好自动同步。',
     presetLeaveTitle: '放弃未保存的档位修改？', presetLeaveMessage: '离开将丢失未保存的修改。',
-    presetKeepEditing: '继续修改', presetDiscard: '放弃修改', presetCancel: '取消'
+    presetKeepEditing: '继续修改', presetDiscard: '放弃修改', presetCancel: '取消',
+    siteCalibrate: '校准档位', siteCalibrateHint: '在设置中校准 {site} 的档位',
+    presetOverviewTitle: '全部站点概览', presetOverviewDefault: '默认',
+    presetOverviewFastShort: '快', presetOverviewThinkShort: '思',
+    presetOverviewItemHint: '{site}：快速档 {fast}，思考档 {think}'
   },
   'zh-TW': {
     presetSite: '網站', presetChoice: '選項', presetChooseChoice: '請選擇', presetMode: '模式', presetFeature: '功能',
@@ -90,6 +98,10 @@ export const TIER_PRESET_COPY = {
     presetResetHint: '只清除此模式的自訂項，不更動目前開啟的網頁。',
     presetSyncHint: '連線 Google Drive 後，各網站預設隨偏好自動同步。',
     presetLeaveTitle: '放棄未儲存的設定變更？', presetLeaveMessage: '離開將遺失未儲存的修改。',
-    presetKeepEditing: '繼續修改', presetDiscard: '放棄變更', presetCancel: '取消'
+    presetKeepEditing: '繼續修改', presetDiscard: '放棄變更', presetCancel: '取消',
+    siteCalibrate: '校準模式', siteCalibrateHint: '在設定中校準 {site} 的模式預設',
+    presetOverviewTitle: '全部網站概覽', presetOverviewDefault: '預設',
+    presetOverviewFastShort: '快', presetOverviewThinkShort: '思',
+    presetOverviewItemHint: '{site}：快速模式 {fast}，思考模式 {think}'
   }
 } as const;

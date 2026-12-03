@@ -93,7 +93,9 @@
 .tile-header button:hover:not(:disabled, :active) { background: var(--plat-g200); color: var(--text); }
 .tile-header button:active:not(:disabled) { color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: inset 1px 1px 0 #333, inset -1px -1px 0 #888; }
 .tile-header button:disabled { opacity: .42; box-shadow: none; }
-.tile-header .site-retry { width: auto; padding: 0 6px; border-radius: 2px; font-size: 11px; font-weight: 700; }
+.tile-header .site-retry, .tile-header .site-calibrate { width: auto; padding: 0 6px; border-radius: 2px; font-size: 11px; font-weight: 700; }
+.tile-header .site-calibrate { color: var(--warning-ink); background: var(--warning-soft); }
+.tile-header .site-calibrate:hover:not(:disabled, :active) { color: var(--warning-ink); background: var(--panel); }
 
 .phase-loading .site-status-dot, .phase-sending .site-status-dot,
 .phase-generating .site-status-dot { background: var(--accent); }
