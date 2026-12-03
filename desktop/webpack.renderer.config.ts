@@ -1,9 +1,12 @@
 import type { Configuration } from "webpack";
 
-import { rules } from "./webpack.rules";
+import { createRules } from "./webpack.rules";
 
-export const rendererConfig: Configuration = {
+export const rendererConfig = (
+  _env: unknown = {},
+  args: Record<string, unknown> = {}
+): Configuration => ({
   devtool: "source-map",
-  module: { rules },
+  module: { rules: createRules({ cssSourceMap: args.mode !== "production" }) },
   resolve: { extensions: [".js", ".ts", ".jsx", ".tsx", ".css", ".json"] }
-};
+});
