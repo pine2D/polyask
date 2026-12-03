@@ -116,7 +116,7 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 ## 工具
 
 - **打包冒烟与长跑**：`npm run smoke -- --skip-package --offline`（见「离线回归」）；`npm run soak -- --minutes=<n>` 跑长时稳定性；`npm run configure-oauth` 写入本地开发态 `desktop/resources/oauth.json`（凭据规范见 `docs/desktop-oauth-security.md`）。
-- **资源与窗口诊断采样**（均默认关闭，按需指定尚不存在的本地 `.jsonl` 路径，不含网址与对话）：`POLYASK_RESOURCE_TRACE` 每 5s 采样各进程指标（勿与 soak 同跑，勿把共享进程工作集直接相加当独占内存）；`POLYASK_WINDOW_TRACE` 记录最小化/恢复/缩放与站点 bounds；`node scripts/probe-performance.mjs 9223` 只读采样已加载站点同步探针耗时。
+- **资源与窗口诊断采样**（均默认关闭，按需指定尚不存在的本地 `.jsonl` 路径，不含网址与对话）：`POLYASK_STARTUP_TRACE` 记录冷启动各里程碑耗时（可选配 `POLYASK_STARTUP_ORIGIN_MS` 对齐外部拉起时刻）；`POLYASK_RESOURCE_TRACE` 每 5s 采样各进程指标（勿与 soak 同跑，勿把共享进程工作集直接相加当独占内存）；`POLYASK_WINDOW_TRACE` 记录最小化/恢复/缩放与站点 bounds；`node scripts/probe-performance.mjs 9223` 只读采样已加载站点同步探针耗时。
 - **外围隔离实验**：`xvfb-run -a node scripts/test-safe.mjs command node scripts/background-throttling-lab.mjs`（后台节流机制）、`site-zoom-smoke.mjs`（单站独立缩放）、`runtime-process-smoke.mjs`（子进程退出诊断白名单）、`web-badging-native.mjs`（网页角标拦截）。
 
 ## 快捷键链路

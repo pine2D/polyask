@@ -6,6 +6,7 @@ export function registerBootstrapIpc(ipc: Pick<IpcMain, 'handle'>,
   options: ShellIpcOptions, trusted: (event: IpcMainInvokeEvent) => boolean): void {
   ipc.handle('polyask:bootstrap', event => {
     if (!trusted(event)) throw new Error('untrusted_sender');
+    options.onBootstrap?.();
     return {
       runtime: options.runtime,
       sites: SITES,

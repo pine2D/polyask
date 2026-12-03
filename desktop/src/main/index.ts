@@ -48,10 +48,12 @@ import { startRuntimeGates } from "./runtime-gates";
 import { registerShellIpc } from "./shell-ipc";
 import { SITES } from "./sites";
 import { runStartup } from "./startup";
+import { createStartupTrace } from "./startup-trace";
 import { formatPortableDataConflict, showStartupFailure } from "./startup-failure";
 import { ViewManager } from "./view-manager";
 import { WorkspaceService } from "./workspace-service";
 
+const startupTrace = createStartupTrace();
 if (squirrelStartup) app.quit();
 // ready 之前：每个 session 一实例化就会出网（拼写词典），首次 setProxy 之前一律走阻断地址。
 blockProxyUntilApplied(app.commandLine);
@@ -216,6 +218,7 @@ async function createWindow(): Promise<void> {
     shellEntry: MAIN_WINDOW_WEBPACK_ENTRY
   });
   mainWindow = window;
+  startupTrace.bindWindow(window, workspaceState.selectedSites, runtimeInfo);
   let notificationQuestions: QuestionHistoryService | null = null;
   const completionNotifier = createCompletionNotifications({ window, copy,
     questions: () => notificationQuestions, publish: sendToShell });
@@ -223,9 +226,11 @@ async function createWindow(): Promise<void> {
   const runtimeGates = startRuntimeGates(window);
   // fail-closed：代理应用并校验（存储值损坏则进入阻断）之后才构造 ViewManager——首个站点 loadURL 就在它的构造里。
   await proxy.runtime.recomputeFromStore();
+  startupTrace.mark("main:proxy-ready");
   const manager = new ViewManager(
     window,
     (status) => {
+      startupTrace.noteSiteStatus(status);
       sendToShell("polyask:site-status", status);
       const site = SITES.find((candidate) => candidate.key === status.site);
       completionNotifier.accept(status, site?.label ?? status.site);
@@ -248,12 +253,14 @@ async function createWindow(): Promise<void> {
   );
   managerForWorkspace = manager;
   viewManager = manager;
+  startupTrace.mark("main:views-created", { selectedCount: workspaceState.selectedSites.length });
   const { archives, recentPrompts, promptLibrary, decisions, folders, backup, autoBackup, questions, collection, preferences, synthesis, sync, dataAdmin } = await createWindowDataServices({
     database, manager, workspace, coordinator, synthesisCoordinator, proxy, publish: sendToShell, userDataPath: app.getPath("userData"),
     applyDisplay: value => applyDisplayPreferences(manager, value),
     applyTheme: value => setWindowUiTheme(window, value),
     setNotifications: enabled => completionNotifier.setEnabled(enabled)
   });
+  startupTrace.mark("main:data-services-ready");
   preferenceRuntime = preferences;
   notificationQuestions = questions;
   collectionForWorkspace = collection;
@@ -278,10 +285,13 @@ async function createWindow(): Promise<void> {
     commandPaletteShortcut: paletteShortcut ?? undefined,
     shellEntry: MAIN_WINDOW_WEBPACK_ENTRY,
     applyDisplay: (value) => preferences.setDisplay(value),
-    setCompletionNotifications: (enabled) => { preferences.set('completionNotifications', enabled); }
+    setCompletionNotifications: (enabled) => { preferences.set('completionNotifications', enabled); },
+    onBootstrap: () => startupTrace.markOnce("main:bootstrap-handled")
   });
   bindUiStatePersistence(() => manager.getUiState());
+  startupTrace.mark("main:ipc-ready");
   await window.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+  startupTrace.mark("main:shell-loaded");
   sync.start();
   runtimeGates.writeDiagnostic(manager);
   window.on("closed", () => {
@@ -319,6 +329,7 @@ else {
     if (!mainWindow) void runStartup(createWindow, failStartup);
   });
   void app.whenReady().then(() => runStartup(async () => {
+    startupTrace.mark("main:app-ready");
     const profileState = await initializePortableData(runtimeProfile, async () => {
       const copy = getCopy(app.getLocale());
       const result = await dialog.showMessageBox({
@@ -359,6 +370,7 @@ else {
     commitPreUpgradeSnapshotState(desktopDatabase, preUpgradeReceipt, {
       currentVersion: runtimeInfo.version
     });
+    startupTrace.mark("main:db-ready");
     proxyServices = createProxyServices(desktopDatabase);
     promptShortcut = new GlobalPromptShortcutRuntime({ shortcuts: globalShortcut,
       repository: new GlobalPromptShortcutRepository(desktopDatabase.meta), activate: () => {

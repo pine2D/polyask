@@ -104,6 +104,7 @@ export interface ShellIpcOptions {
   readonly completionNotifications?: CompletionNotifications;
   readonly globalPromptShortcut?: GlobalPromptShortcutRuntime;
   readonly commandPaletteShortcut?: CommandPaletteShortcutRuntime;
+  readonly onBootstrap?: () => void;
 }
 
 const HANDLERS = [
