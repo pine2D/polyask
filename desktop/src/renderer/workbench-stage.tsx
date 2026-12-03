@@ -37,6 +37,7 @@ import type { useImageSelection } from "./use-image-selection";
 import type { usePromptDraft } from "./use-prompt-draft";
 import type { useQuestionRunProgress } from "./use-question-run-progress";
 import type { useSitePageClose } from "./use-site-page-close";
+import type { useSitePagesBatchClose } from "./use-site-pages-batch-close";
 import type { useSyncedSiteParticipation } from "./use-synced-site-participation";
 import type { useSynthesisFlow } from "./use-synthesis-flow";
 import type { useTaskSetup } from "./use-task-setup";
@@ -106,6 +107,7 @@ export interface WorkbenchMainStageProps {
   readonly taskSetup: ReturnType<typeof useTaskSetup>;
   readonly retryReview: ReturnType<typeof useBroadcastRetryReview>;
   readonly pageClose: ReturnType<typeof useSitePageClose>;
+  readonly batchPageClose?: ReturnType<typeof useSitePagesBatchClose>;
   readonly pendingNewSession: PendingSessionConfirmation | null;
   readonly onConfirmNewSessionDontAsk: () => void;
   readonly changeSurface: (value: DesktopSurface) => void;
@@ -133,7 +135,7 @@ export function WorkbenchMainStage(props: WorkbenchMainStageProps): React.JSX.El
     unsupportedSitesCount, pageInputMethod, setPageInputMethod, requestedPage, runProgress,
     syncStatus, commandActions, surface, siteNavigationHistory, questionHistoryOpen, setQuestionHistoryOpen,
     setQuestionHistoryBlocking, questionReadRequest, setQuestionReadRequest, closeQuestionHistory,
-    templates, taskSetup, retryReview, pageClose, pendingNewSession, onConfirmNewSessionDontAsk,
+    templates, taskSetup, retryReview, pageClose, batchPageClose, pendingNewSession, onConfirmNewSessionDontAsk,
     changeSurface, changePanelState, openPanel, changeDrawerOpen, refreshSiteHealth,
     setAnnouncement, setMode, changeTier, submit, collectAndCompare, showGroupMenu, showMoreMenu,
     onOpenArchiveFromHistory
@@ -273,6 +275,7 @@ export function WorkbenchMainStage(props: WorkbenchMainStageProps): React.JSX.El
           onSelectionChange={(value) => { void participation.reorderOpened(value); }}
           onParticipationChange={(value) => { void participation.change(value); }}
           onCloseSitePage={(site) => { void pageClose.request(site); }}
+          onCloseUnusedSitePages={batchPageClose ? () => { void batchPageClose.request(); } : undefined}
           onSaveGroup={(name) => workspaceFlow.saveGroup(name, participation.currentSites())}
           onDeleteGroup={workspaceFlow.deleteGroup}
           onCheckHealth={(keys) => { void refreshSiteHealth(keys); }}
@@ -342,6 +345,7 @@ export function WorkbenchMainStage(props: WorkbenchMainStageProps): React.JSX.El
       ) : null}
       {retryReview.review}
       {pageClose.dialog}
+      {batchPageClose?.dialog}
       {pendingNewSession && (
         <ConfirmDialog
           copy={copy}

@@ -32,7 +32,18 @@ export const SITE_PARTICIPATION_COPY = {
     siteSetupEmptySubtitle: 'Select the sites you want to open.',
     siteSetupOpenSelected: 'Open selected ({count})',
     siteSetupOpenAll: 'Open all ({count})',
-    siteSetupGroupLabel: '{label} ({count})'
+    siteSetupGroupLabel: '{label} ({count})',
+    closeUnusedSitePages: 'Close skipped pages ({count})',
+    sitePagesBatchTitle: 'Close skipped site pages?',
+    sitePagesBatchMessage: 'Frees memory and discards unsent text and scroll position on checked pages. Sign-in and saved answers stay intact.',
+    sitePagesBatchSyncNotice: 'Google Drive sync is on; checked pages will also close on your other synced devices.',
+    sitePagesBatchConfirm: 'Close selected ({count})',
+    sitePagesBatchNone: 'No skipped site pages to close.',
+    sitePagesBatchAllProtected: 'All skipped pages are busy or pending retry right now.',
+    sitePagesBatchRetryProtected: 'Pending retry',
+    sitePagesBatchClosed: 'Closed {closed} pages.',
+    sitePagesBatchPartial: 'Closed {closed} pages; kept {skipped} whose state changed.',
+    sitePagesBatchUnchanged: 'Page states changed; no pages closed.'
   },
   zhCN: {
     participationLabel: '发送站点',
@@ -67,7 +78,18 @@ export const SITE_PARTICIPATION_COPY = {
     siteSetupEmptySubtitle: '勾选需要使用的站点即可打开。',
     siteSetupOpenSelected: '打开已选站点 ({count})',
     siteSetupOpenAll: '全部打开 ({count})',
-    siteSetupGroupLabel: '{label} ({count})'
+    siteSetupGroupLabel: '{label} ({count})',
+    closeUnusedSitePages: '关闭未参与页面 ({count})',
+    sitePagesBatchTitle: '关闭未参与页面？',
+    sitePagesBatchMessage: '释放内存，勾选页面中未发文字和滚动位置会丢失；登录状态与已存回答保留。',
+    sitePagesBatchSyncNotice: '已连接 Google Drive，勾选页面也会在其他已同步设备上关闭。',
+    sitePagesBatchConfirm: '关闭所选 ({count})',
+    sitePagesBatchNone: '当前没有可关闭的未参与页面。',
+    sitePagesBatchAllProtected: '未参与页面正忙或有待重试提问，暂不关闭。',
+    sitePagesBatchRetryProtected: '有待重试提问',
+    sitePagesBatchClosed: '已关闭 {closed} 个页面。',
+    sitePagesBatchPartial: '已关闭 {closed} 个页面，保留 {skipped} 个状态有变的页面。',
+    sitePagesBatchUnchanged: '页面状态有变，未关闭任何页面。'
   },
   zhTW: {
     participationLabel: '傳送網站',
@@ -102,7 +124,18 @@ export const SITE_PARTICIPATION_COPY = {
     siteSetupEmptySubtitle: '勾選需要使用的網站即可開啟。',
     siteSetupOpenSelected: '開啟已選網站 ({count})',
     siteSetupOpenAll: '全部開啟 ({count})',
-    siteSetupGroupLabel: '{label} ({count})'
+    siteSetupGroupLabel: '{label} ({count})',
+    closeUnusedSitePages: '關閉未參與頁面 ({count})',
+    sitePagesBatchTitle: '關閉未參與頁面？',
+    sitePagesBatchMessage: '釋放記憶體，勾選頁面中未送出文字與捲動位置會遺失；登入狀態與已存回答保留。',
+    sitePagesBatchSyncNotice: '已連線 Google Drive，勾選頁面也會在其他已同步裝置上關閉。',
+    sitePagesBatchConfirm: '關閉所選 ({count})',
+    sitePagesBatchNone: '目前沒有可關閉的未參與頁面。',
+    sitePagesBatchAllProtected: '未參與頁面正忙或有待重試提問，暫不關閉。',
+    sitePagesBatchRetryProtected: '有待重試提問',
+    sitePagesBatchClosed: '已關閉 {closed} 個頁面。',
+    sitePagesBatchPartial: '已關閉 {closed} 個頁面，保留 {skipped} 個狀態有變的頁面。',
+    sitePagesBatchUnchanged: '頁面狀態有變，未關閉任何頁面。'
   }
 } as const;
 

@@ -9,6 +9,7 @@ import { shell } from "./shell-api";
 import type { useBroadcastFlow } from "./use-broadcast-flow";
 import { useBroadcastRetryReview } from "./use-broadcast-retry-review";
 import { useSitePageClose } from "./use-site-page-close";
+import { useSitePagesBatchClose } from "./use-site-pages-batch-close";
 import type { useWorkspaceFlow } from "./use-workspace-flow";
 import type { WorkspacePanelTab } from "./workspace-panel-state";
 
@@ -23,6 +24,7 @@ export interface UseWorkbenchConfirmationsOptions {
   readonly auxiliaryBusy: boolean;
   readonly participationPending: boolean;
   readonly draftBlocking: boolean;
+  readonly syncConnected: boolean;
   readonly sitePageCloseConfirm: boolean;
   readonly onSitePageCloseConfirmChange: (enabled: boolean) => void;
   readonly drawerOpen: boolean;
@@ -44,6 +46,7 @@ export function useWorkbenchConfirmations(options: UseWorkbenchConfirmationsOpti
     auxiliaryBusy,
     participationPending,
     draftBlocking,
+    syncConnected,
     sitePageCloseConfirm,
     onSitePageCloseConfirmChange,
     drawerOpen,
@@ -61,6 +64,27 @@ export function useWorkbenchConfirmations(options: UseWorkbenchConfirmationsOpti
     lock: actionLock,
     confirmClose: sitePageCloseConfirm,
     onConfirmCloseChange: onSitePageCloseConfirmChange,
+    onOpen: () => {
+      commandActions.current = {};
+      changeSurface("confirmation");
+    },
+    onClose: () => {
+      changeSurface("sites");
+      restoreWorkbenchFocus();
+    },
+    onWorkspace: workspaceFlow.accept,
+    onAnnounce
+  });
+
+  const batchPageClose = useSitePagesBatchClose({
+    copy,
+    sites,
+    busy: runState !== "idle" || auxiliaryBusy || participationPending || draftBlocking || pageClose.blocking,
+    syncConnected,
+    retrySites: broadcast.retrySites,
+    uncertainSites: broadcast.uncertainSites,
+    api: shell,
+    lock: actionLock,
     onOpen: () => {
       commandActions.current = {};
       changeSurface("confirmation");
@@ -105,5 +129,10 @@ export function useWorkbenchConfirmations(options: UseWorkbenchConfirmationsOpti
     })
   });
 
-  return { pageClose, retryReview };
+  const invalidateConfirmations = (): void => {
+    pageClose.invalidate();
+    batchPageClose.invalidate();
+  };
+
+  return { pageClose, batchPageClose, retryReview, invalidateConfirmations };
 }

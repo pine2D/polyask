@@ -8,7 +8,7 @@ import type { GeneralPreferenceGroup, PreferenceKey, PreferenceSnapshot, Prefere
 import type { DraftInput, DraftKind, StoredDraft } from '../shared/drafts';
 import type { QuestionDetail, QuestionPage, QuestionFilters, QuestionLegacyPage, QuestionRecord } from "../shared/question-history";
 import type { QuestionArchiveRequest } from "../shared/question-archive";
-import type { SitePageClosePreview, SitePageCloseRequest, SitePageCloseResult } from '../shared/site-page';
+import type { SitePageBatchCloseRequest, SitePageBatchCloseResult, SitePageClosePreview, SitePageCloseRequest, SitePageCloseResult } from '../shared/site-page';
 import type { QuestionRunProgress } from '../shared/question-run-progress';
 import type { LocalDataStats } from "../shared/local-data";
 import type { QuestionRestorePreview, QuestionRestoreResult } from "../shared/question-restore";
@@ -87,6 +87,8 @@ export interface PolyAskDesktopApi extends NotificationApi {
   onQuestionRunProgress(listener: (progress: QuestionRunProgress) => void): () => void;
   previewSitePageClose(site: SiteKey): Promise<SitePageClosePreview>;
   closeSitePage(request: SitePageCloseRequest): Promise<SitePageCloseResult>;
+  previewSitePagesClose(): Promise<readonly SitePageClosePreview[]>;
+  closeSitePages(request: SitePageBatchCloseRequest): Promise<SitePageBatchCloseResult>;
   setQuestionPanel(open: boolean): Promise<void>;
   listLegacyQuestions(filters?: QuestionFilters): Promise<QuestionLegacyPage>;
   listQuestions(filters: QuestionFilters): Promise<QuestionPage>;
@@ -263,6 +265,8 @@ const api: PolyAskDesktopApi = Object.freeze({
   },
   previewSitePageClose: (site: SiteKey) => invoke('polyask:preview-site-page-close', site),
   closeSitePage: (request: SitePageCloseRequest) => invoke('polyask:close-site-page', request),
+  previewSitePagesClose: () => invoke('polyask:preview-site-pages-close'),
+  closeSitePages: (request: SitePageBatchCloseRequest) => invoke('polyask:close-site-pages', request),
   setQuestionPanel: (open: boolean) => invoke("polyask:question-panel", open),
   listLegacyQuestions: (filters?: QuestionFilters) => invoke("polyask:question-legacy", filters),
   listQuestions: (filters: QuestionFilters) => invoke("polyask:question-list", filters),

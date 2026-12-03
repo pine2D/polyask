@@ -305,7 +305,7 @@ export class ViewManager {
     return this.captureGuards.closeReason(
       site,
       this.statuses,
-      this.historyAccess.navigating(site),
+      this.historyAccess.navigating(site) || this.historyAccess.reloads.watching(site),
       this.generationWatcher
     );
   }

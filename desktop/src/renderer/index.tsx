@@ -161,9 +161,9 @@ function App(): React.JSX.Element {
   const runProgress = useQuestionRunProgress(broadcast.runId, bootstrapProgress);
   const display = useDisplayPreferences(INITIAL_DISPLAY, () => setAnnouncement(copy.displayPreferencesFailed));
   const preferences = useSyncedPreferences({ display: display.value, onDisplay: display.accept, onPersistenceFailure: () => setAnnouncement(copy.preferencesSaveFailed) });
-  const { pageClose, retryReview } = useWorkbenchConfirmations({
+  const { pageClose, batchPageClose, retryReview, invalidateConfirmations } = useWorkbenchConfirmations({
     copy, sites, broadcast, workspaceFlow, actionLock: actionLock.current!, commandActions,
-    runState, auxiliaryBusy, participationPending: participation.pending, draftBlocking: draftConfirmation.blocking,
+    runState, auxiliaryBusy, participationPending: participation.pending, draftBlocking: draftConfirmation.blocking, syncConnected: syncStatus.connected,
     sitePageCloseConfirm: preferences.confirmations.sitePageCloseConfirm,
     onSitePageCloseConfirmChange: (enabled) => { void preferences.onConfirmation("sitePageCloseConfirm", enabled); },
     drawerOpen, changeDrawerOpen, openPanel, changeSurface: (next) => changeSurface(next), onAnnounce: setAnnouncement
@@ -316,7 +316,7 @@ function App(): React.JSX.Element {
   const onLocalReset = (): void => {
     void preferences.refresh();
     workspaceFlow.invalidate();
-    pageClose.invalidate();
+    invalidateConfirmations();
     runProgress.invalidate();
     setBootstrapProgress(null);
     setQuestionReadRequest(null);
@@ -334,7 +334,7 @@ function App(): React.JSX.Element {
   };
   useProxyPendingNotice(copy, () => openSettings("proxy"));
 
-  const navigationBlocked = !!(draftConfirmation.blocking || pendingNewSession || questionHistoryBlocking || settingsBlocking || libraryBlocking || retryReview.open || pageClose.blocking || participation.pending);
+  const navigationBlocked = !!(draftConfirmation.blocking || pendingNewSession || questionHistoryBlocking || settingsBlocking || libraryBlocking || retryReview.open || pageClose.blocking || batchPageClose.blocking || participation.pending);
   useNotificationNavigation({ copy, blocked: () => bootstrapPhase !== "ready" || navigationBlocked || runState !== "idle" || auxiliaryBusy,
     canOpenSite: (target) => openedSites.has(target.site) && siteStatusRunId(statuses[target.site]) === target.runId,
     onOpenSite: (site) => { closeQuestionHistory(); changePanelState(null); imageSelection.setOpen(false); changeSurface("sites"); if (drawerOpen) changeDrawerOpen(false); setMode("focus", site); },
@@ -379,7 +379,7 @@ function App(): React.JSX.Element {
         imageSelection, imageWarning, unsupportedSitesCount: unsupportedSites.length, pageInputMethod, setPageInputMethod,
         requestedPage, runProgress, syncStatus, commandActions, surface, siteNavigationHistory, questionHistoryOpen,
         setQuestionHistoryOpen, setQuestionHistoryBlocking, questionReadRequest, setQuestionReadRequest,
-        closeQuestionHistory, templates: promptLibrary.templates, taskSetup, retryReview, pageClose,
+        closeQuestionHistory, templates: promptLibrary.templates, taskSetup, retryReview, pageClose, batchPageClose,
         pendingNewSession, onConfirmNewSessionDontAsk: () => { void preferences.onConfirmation("newSessionConfirm", false); },
         changeSurface, changePanelState, openPanel, changeDrawerOpen, refreshSiteHealth, setAnnouncement,
         setMode, changeTier, submit, collectAndCompare, showGroupMenu, showMoreMenu,

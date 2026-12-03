@@ -1,6 +1,14 @@
 import type { SiteKey } from '../shared/contracts';
-import { sitePageCloseRequest, sitePageKey, type SitePageClosePreview, type SitePageCloseReason,
-  type SitePageCloseResult } from '../shared/site-page';
+import {
+  sitePageBatchCloseRequest,
+  sitePageCloseRequest,
+  sitePageKey,
+  type SitePageBatchCloseResult,
+  type SitePageBatchCloseSkipped,
+  type SitePageClosePreview,
+  type SitePageCloseReason,
+  type SitePageCloseResult
+} from '../shared/site-page';
 import type { WorkspaceState } from '../shared/workspace';
 
 export interface SitePageCloseDependencies {
@@ -26,6 +34,18 @@ export class SitePageService {
       reason: opened ? this.dependencies.closeReason(site) : null };
   }
 
+  previewBatch(): SitePageClosePreview[] {
+    const state = this.dependencies.workspace.getState();
+    const participating = new Set(state.participatingSites ?? state.selectedSites);
+    return state.selectedSites
+      .filter(site => !participating.has(site))
+      .map(site => ({
+        site,
+        contentsId: this.dependencies.identity(site),
+        reason: this.dependencies.closeReason(site)
+      }));
+  }
+
   async close(value: unknown): Promise<SitePageCloseResult> {
     const request = sitePageCloseRequest(value);
     if (!request) throw new Error('invalid_site_page_close');
@@ -42,6 +62,52 @@ export class SitePageService {
         // Confirmation retains the tree; setSelection alone does not sweep it.
         this.dependencies.release();
         return { state: 'closed', workspace };
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'operation_busy') return { state: 'blocked', reason: 'operation_busy' };
+      throw error;
+    }
+  }
+
+  async closeBatch(value: unknown): Promise<SitePageBatchCloseResult> {
+    const request = sitePageBatchCloseRequest(value);
+    if (!request) throw new Error('invalid_site_page_close');
+    try {
+      return await this.dependencies.gate.run(async (): Promise<SitePageBatchCloseResult> => {
+        const state = this.dependencies.workspace.getState();
+        const opened = new Set(state.selectedSites);
+        const participating = new Set(state.participatingSites ?? state.selectedSites);
+        const closed: SiteKey[] = [];
+        const skipped: SitePageBatchCloseSkipped[] = [];
+        for (const target of request.targets) {
+          if (!opened.has(target.site)) {
+            skipped.push({ site: target.site, reason: 'not_open' });
+            continue;
+          }
+          if (participating.has(target.site)) {
+            skipped.push({ site: target.site, reason: 'participating' });
+            continue;
+          }
+          if (this.dependencies.identity(target.site) !== target.contentsId) {
+            skipped.push({ site: target.site, reason: 'page_changed' });
+            continue;
+          }
+          const reason = this.dependencies.closeReason(target.site);
+          if (reason) {
+            skipped.push({ site: target.site, reason });
+            continue;
+          }
+          closed.push(target.site);
+        }
+        if (closed.length === 0) {
+          return { state: 'completed', closed, skipped, workspace: state };
+        }
+        const closedSet = new Set(closed);
+        // Single persistent selection write + publish + explicit release while confirmation covers views.
+        this.dependencies.workspace.setSelection(state.selectedSites.filter(site => !closedSet.has(site)));
+        const workspace = this.dependencies.publish();
+        this.dependencies.release();
+        return { state: 'completed', closed, skipped, workspace };
       });
     } catch (error) {
       if (error instanceof Error && error.message === 'operation_busy') return { state: 'blocked', reason: 'operation_busy' };

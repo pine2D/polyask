@@ -23,6 +23,7 @@ interface WorkspaceSitesProps {
   readonly onSelectionChange: (sites: readonly SiteKey[]) => void;
   readonly onParticipationChange: (sites: readonly SiteKey[]) => void;
   readonly onCloseSitePage?: (site: SiteKey) => void;
+  readonly onCloseUnusedSitePages?: () => void;
   readonly onSaveGroup: (name: string) => Promise<boolean>;
   readonly onDeleteGroup: (id: string) => void;
 }
@@ -44,6 +45,7 @@ export function WorkspaceSites(props: WorkspaceSitesProps): React.JSX.Element {
   useEffect(() => setPendingDeleteId(null), [props.groups, props.participating]);
   const choices = workspacePresets(props.sites);
   const selectedSites = [...props.participating];
+  const unusedOpenedCount = [...props.selected].filter((site) => !props.participating.has(site)).length;
   const selectedSignature = groupSignature(selectedSites);
   const duplicate = props.groups.some((group) => groupSignature(group.sites) === selectedSignature);
   const preset = ([[props.copy.allSites, choices.all], [props.copy.intlSites, choices.intl], [props.copy.domesticSites, choices.domestic]] as const)
@@ -95,8 +97,21 @@ export function WorkspaceSites(props: WorkspaceSitesProps): React.JSX.Element {
           <span>{formatCopy(props.copy.participationSummary, { opened: props.selected.size, participating: selectedSites.length })}</span></div>
         {mode === 'select' ? <>
           <p className="participation-selection-hint">{props.copy.participationSelectionHint}</p>
-          <button type="button" className="drawer-info-toggle" aria-expanded={helpOpen} aria-controls="participation-help" onClick={() => setHelpOpen(open => !open)}>
-            <InfoIcon /><span>{props.copy.participationHelp}</span></button>
+          <div className="participation-actions-row">
+            <button type="button" className="drawer-info-toggle" aria-expanded={helpOpen} aria-controls="participation-help" onClick={() => setHelpOpen(open => !open)}>
+              <InfoIcon /><span>{props.copy.participationHelp}</span></button>
+            {unusedOpenedCount > 0 && props.onCloseUnusedSitePages ? (
+              <button
+                type="button"
+                className="scope-preset site-page-batch-trigger"
+                data-close-unused-sites
+                disabled={props.participationBusy}
+                onClick={props.onCloseUnusedSitePages}
+              >
+                {formatCopy(props.copy.closeUnusedSitePages, { count: unusedOpenedCount })}
+              </button>
+            ) : null}
+          </div>
           <p id="participation-help" hidden={!helpOpen}>{props.copy.participationSessionHint}</p>
         </> : <p>{props.copy.siteOrderSaveHint}</p>}
         <SiteChecklist copy={props.copy} sites={props.sites} selected={props.selected} participating={props.participating} mode={mode} disabled={props.participationBusy} onToggle={toggleSite} onReorder={props.onSelectionChange} onCloseSitePage={props.onCloseSitePage} />

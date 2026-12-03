@@ -24,6 +24,7 @@ import { usePresence } from '../../src/renderer/presence';
 import { useComposerSession } from '../../src/renderer/use-composer-session';
 import { useSiteParticipation } from '../../src/renderer/use-site-participation';
 import { useSitePageClose } from '../../src/renderer/use-site-page-close';
+import { useSitePagesBatchClose } from '../../src/renderer/use-site-pages-batch-close';
 import { setShellApi, shell } from '../../src/renderer/shell-api';
 import { formatCopy, getCopy } from '../../src/shared/copy';
 import { createSyncDiagnosticSnapshot } from '../../src/shared/sync-diagnostics';
@@ -183,6 +184,34 @@ function Fixture(): React.JSX.Element {
       previewSitePageClose: async site => ({ site, contentsId: selected.includes(site) ? SITES.findIndex(item => item.key === site) + 1 : null, reason: null }),
       closeSitePage: async request => ({ state: 'closed', workspace: { selectedSites: selected.filter(site => site !== request.site), groups: [], tier } })
     }, onOpen: () => setPanel(null), onClose: () => queueMicrotask(() => promptRef.current?.focus()), onWorkspace: state => setSelected(state.selectedSites), onAnnounce: noop });
+  const batchPageClose = useSitePagesBatchClose({
+    copy, sites: SITES, busy: !!query.get('sending') || participation.pending || pageClose.blocking,
+    syncConnected: status.connected,
+    retrySites: query.has('batchProtected') ? ['deepseek'] : [],
+    api: {
+      previewSitePagesClose: async () => selected
+        .filter(site => !participation.participating.includes(site))
+        .map(site => ({
+          site,
+          contentsId: SITES.findIndex(item => item.key === site) + 1,
+          reason: query.has('batchProtected') && site === 'doubao' ? 'navigating' : null
+        })),
+      closeSitePages: async request => {
+        const closed = request.targets.map(item => item.site);
+        const closedSet = new Set(closed);
+        return {
+          state: 'completed',
+          closed,
+          skipped: [],
+          workspace: { selectedSites: selected.filter(site => !closedSet.has(site)), participatingSites: participation.participating, groups: [], tier }
+        };
+      }
+    },
+    onOpen: () => setPanel(null),
+    onClose: () => queueMicrotask(() => promptRef.current?.focus()),
+    onWorkspace: state => setSelected(state.selectedSites),
+    onAnnounce: noop
+  });
   if (query.get('surface') === 'settings') return <SettingsWorkspace copy={copy} locale={locale}
     initialSection={(query.get('section') as any) || undefined}
     status={status} runtime={runtime} onStatus={noop} onAnnounce={noop} onClose={() => { document.body.dataset.settingsClosed = 'true'; }}
@@ -233,6 +262,7 @@ function Fixture(): React.JSX.Element {
     ) : null}
     {panel && <WorkspaceDrawer copy={copy} sites={SITES} selected={new Set(selected)} participating={new Set(participation.participating)} groups={[]} statuses={{}}
       participationBusy={participation.pending || !!query.get('sending')} onCloseSitePage={site => { void pageClose.request(site); }}
+      onCloseUnusedSitePages={() => { void batchPageClose.request(); }}
       health={fixtureHealth} healthChecking={false} open state={panel} onStateChange={setPanel} onSelectionChange={next => { void participation.reorderOpened(next); }}
       onParticipationChange={next => { void participation.change(next); }}
       onSaveGroup={async () => true} onDeleteGroup={noop} onCheckHealth={noop} onFocusSite={noop}
@@ -245,6 +275,7 @@ function Fixture(): React.JSX.Element {
         else if (res.status === 'failed') setHealthFeedback(describeSiteSnapshotError(copy, res.code));
       }} />}
     {pageClose.dialog}
+    {batchPageClose.dialog}
     {selected.length > 0 ? <p style={{ position: 'absolute', top: 180, left: 360, color: 'var(--muted)' }}>UI fixture · 仅验证外壳，未加载 AI 站点</p> : null}
   </div>;
 }

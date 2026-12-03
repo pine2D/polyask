@@ -31,6 +31,7 @@ interface WorkspaceDrawerProps {
   readonly onSelectionChange: (sites: readonly SiteKey[]) => void;
   readonly onParticipationChange: (sites: readonly SiteKey[]) => void;
   readonly onCloseSitePage?: (site: SiteKey) => void;
+  readonly onCloseUnusedSitePages?: () => void;
   readonly onSaveGroup: (name: string) => Promise<boolean>;
   readonly onDeleteGroup: (id: string) => void;
   readonly onCheckHealth: (sites: readonly SiteKey[]) => void;
