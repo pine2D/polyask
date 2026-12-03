@@ -32,14 +32,30 @@ export interface ApplicationMenuController {
   readonly prepareMenu: (mode: CommandPaletteShortcutMode) => ReturnType<typeof prepareApplicationMenu>;
 }
 
+function applicationMenuKey(
+  locale: string,
+  appName: string,
+  mode: CommandPaletteShortcutMode,
+  display: DisplayPreferences
+): string {
+  return `${locale}\0${appName}\0${mode}\0${display.density}\0${display.siteScale}`;
+}
+
 export function createApplicationMenuController(
   options: ApplicationMenuControllerOptions
 ): ApplicationMenuController {
+  let committedKey: string | null = null;
+  const resolveInputs = (mode: CommandPaletteShortcutMode) => {
+    const locale = options.getLocale();
+    const appName = options.getAppName();
+    const display = options.getManager()?.getDisplayPreferences() ?? DEFAULT_DISPLAY_PREFERENCES;
+    return { locale, appName, display, key: applicationMenuKey(locale, appName, mode, display) };
+  };
   const prepareMenu = (mode: CommandPaletteShortcutMode): ReturnType<typeof prepareApplicationMenu> => {
-    const copy = getCopy(options.getLocale());
-    const manager = options.getManager();
-    const display = manager?.getDisplayPreferences() ?? DEFAULT_DISPLAY_PREFERENCES;
-    return prepareApplicationMenu([
+    const { locale, appName, display, key } = resolveInputs(mode);
+    const copy = getCopy(locale);
+    const previousKey = committedKey;
+    const prepared = prepareApplicationMenu([
       process.platform,
       copy,
       display,
@@ -50,7 +66,7 @@ export function createApplicationMenuController(
         else if (activeManager) options.applyDisplayFallback(activeManager, value);
       },
       options.dispatchAppCommand,
-      options.getAppName(),
+      appName,
       (action) => runViewMenuAction(
         action,
         options.getManager(),
@@ -59,11 +75,23 @@ export function createApplicationMenuController(
       ),
       mode
     ]);
+    return {
+      commit: () => {
+        prepared.commit();
+        committedKey = key;
+      },
+      rollback: () => {
+        prepared.rollback();
+        committedKey = previousKey;
+      }
+    };
   };
   return {
     prepareMenu,
     createMenu: () => {
-      prepareMenu(options.getMode()).commit();
+      const mode = options.getMode();
+      if (committedKey === resolveInputs(mode).key) return;
+      prepareMenu(mode).commit();
     }
   };
 }

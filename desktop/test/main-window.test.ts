@@ -30,6 +30,7 @@ function loadMainWindowModule(options: {
   const saved: unknown[] = [];
   const nativeInstalled: unknown[] = [];
   const committedMenus: unknown[][] = [];
+  let rolledBackMenus = 0;
 
   class FakeBrowserWindow extends EventEmitter {
     readonly webContents = Object.assign(new EventEmitter(), {
@@ -109,7 +110,8 @@ function loadMainWindowModule(options: {
         return {
           prepareApplicationMenu: (args: unknown[]) => ({
             args,
-            commit: () => { committedMenus.push(args); }
+            commit: () => { committedMenus.push(args); },
+            rollback: () => { rolledBackMenus += 1; }
           })
         };
       }
@@ -125,7 +127,8 @@ function loadMainWindowModule(options: {
     scheduled,
     saved,
     nativeInstalled,
-    committedMenus
+    committedMenus,
+    rolledBackMenus: () => rolledBackMenus
   };
 }
 
@@ -249,4 +252,58 @@ test("createApplicationMenuController routes display updates to PreferenceRuntim
   useRuntime = false;
   onDisplay(DEFAULT_DISPLAY_PREFERENCES);
   assert.equal(fallbackCalls, 1);
+});
+
+test("createApplicationMenuController skips redundant menu rebuilds while honoring changes and rollback", () => {
+  const harness = loadMainWindowModule({ platform: "win32" });
+  let locale = "zh-CN";
+  let mode: "standard" | "obsidian" = "standard";
+  let display: { density: "compact" | "comfortable"; siteScale: 0.9 | 1 } = {
+    density: DEFAULT_DISPLAY_PREFERENCES.density,
+    siteScale: DEFAULT_DISPLAY_PREFERENCES.siteScale
+  };
+  const fakeManager = { getDisplayPreferences: () => display } as never;
+  const controller = harness.mod.createApplicationMenuController({
+    getLocale: () => locale,
+    getAppName: () => "PolyAsk",
+    getMode: () => mode,
+    getManager: () => fakeManager,
+    getMainWindow: () => null,
+    getPreferences: () => null,
+    dispatchAppCommand: () => undefined,
+    applyDisplayFallback: () => undefined
+  });
+
+  // Mirrors paletteShortcut.restore() committing once, then repeated createMenu() calls with identical state.
+  controller.prepareMenu(mode).commit();
+  controller.createMenu();
+  controller.createMenu();
+  assert.equal(harness.committedMenus.length, 1);
+
+  // Changing display preference rebuilds once and deduplicates follow-up calls.
+  display = {
+    density: DEFAULT_DISPLAY_PREFERENCES.density === "compact" ? "comfortable" : "compact",
+    siteScale: DEFAULT_DISPLAY_PREFERENCES.siteScale === 0.9 ? 1 : 0.9
+  };
+  controller.createMenu();
+  controller.createMenu();
+  assert.equal(harness.committedMenus.length, 2);
+
+  // Changing shortcut mode or locale rebuilds cleanly.
+  mode = "obsidian";
+  controller.createMenu();
+  assert.equal(harness.committedMenus.length, 3);
+  locale = "en-US";
+  controller.createMenu();
+  assert.equal(harness.committedMenus.length, 4);
+
+  // Rolling back restores the prior committed key so fallback createMenu() is not skipped.
+  const pending = controller.prepareMenu("standard");
+  pending.commit();
+  assert.equal(harness.committedMenus.length, 5);
+  pending.rollback();
+  assert.equal(harness.rolledBackMenus(), 1);
+  mode = "standard";
+  controller.createMenu();
+  assert.equal(harness.committedMenus.length, 6);
 });
