@@ -174,19 +174,22 @@ test('Gemini Task fast and think select and re-read Neon and Carbon without a le
   } finally { f.close(); }
 });
 
-test('Gemini recognizes the saved Carbon label in the renamed Chat list and restores settings previews', async () => {
+test('Gemini fails closed when a saved label disappears from the renamed Chat list without mutating selection', async () => {
   const f = setup({ currentMenu: true, table: true });
   try {
-    const preset = { model: 'Most complex work', effort: 'High' };
-    const catalog = plain((await f.command({ kind: 'options', model: preset.model })).catalog);
-    assert.equal(catalog.model, preset.model);
-    assert.ok(catalog.models.includes(preset.model));
-    const verified = plain(await f.command({ kind: 'verify', preset }));
-    assert.equal(verified.ok, true);
-    assert.deepEqual(verified.verified, preset);
+    const stale = { model: 'Most complex work', effort: 'High' };
+    const options = plain(await f.command({ kind: 'options', model: stale.model }));
+    assert.equal(options.ok, false);
+    assert.equal(options.code, 'preset_unavailable');
+    const verified = plain(await f.command({ kind: 'verify', preset: stale }));
+    assert.equal(verified.ok, false);
+    assert.equal(verified.code, 'preset_unavailable');
+    const tier = plain(await f.S.resolveTier('think', Date.now() + 10000, undefined, stale));
+    assert.equal(tier.outcome, 'unconfirmed');
     assert.deepEqual(f.state, { model: '4 Hydrogen', effort: 'Low' });
-    const tier = plain(await f.S.resolveTier('think', Date.now() + 10000, undefined, preset));
-    assert.equal(tier.outcome, 'preferred');
+    const current = { model: 'Code & complex work', effort: 'High' };
+    const applied = plain(await f.S.resolveTier('think', Date.now() + 10000, undefined, current));
+    assert.equal(applied.outcome, 'preferred');
     assert.deepEqual(f.state, { model: '4 Carbon', effort: 'High' });
   } finally { f.close(); }
 });
@@ -216,16 +219,16 @@ test('Gemini Task rejects a disabled or ignored Carbon option and leaves the pic
   }
 });
 
-test('Gemini Task reports the actual model when a saved Chat preset also requests an unavailable level', async () => {
+test('Gemini Task fails closed before mutating when a saved Chat preset requests an unavailable level', async () => {
   const f = setup({ currentMenu: true, task: true });
   try {
-    const preset = { model: 'Most complex work', effort: 'High' };
+    const preset = { model: 'Code & complex work', effort: 'High' };
     const tier = plain(await f.S.resolveTier('fast', Date.now() + 10000, undefined, preset));
-    assert.equal(tier.outcome, 'alternative');
-    assert.deepEqual(f.state, { model: '4 Carbon', effort: null });
-    assert.equal(tier.model.includes('High'), false);
+    assert.equal(tier.outcome, 'unconfirmed');
+    assert.deepEqual(f.state, { model: '4 Hydrogen', effort: null });
     assert.equal((await f.command({ kind: 'verify', preset })).ok, false);
     const exact = { model: 'Deeper analysis', effort: null };
     assert.equal((await f.S.resolveTier('fast', Date.now() + 10000, undefined, exact)).outcome, 'preferred');
+    assert.deepEqual(f.state, { model: '4 Neon', effort: null });
   } finally { f.close(); }
 });

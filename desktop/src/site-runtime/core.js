@@ -196,7 +196,7 @@
   }
 
   // 动作可携带本次收菜单前的确认；未提供时由 tier.js 只读复核，失败仍只返回 false。
-  async function runModeNow(mode, silent, image, deadline) {
+  async function runModeNow(mode, silent, image, deadline, opts) {
     const a = pickAdapter(), action = image && a && a[mode + "Image"] ? mode + "Image" : mode;
     if (!a || !a[action]) return false;
     // 站点偶发渲染抖动会导致首次失败：静默重试一次，仍失败才报错
@@ -205,7 +205,7 @@
         checkDeadline(deadline);
         escMenus(); // 清掉可能残留的菜单，保证从干净态开始
         await sleep(attempt ? 600 : 150, deadline);
-        const selection = await a[action](deadline);
+        const selection = await a[action](deadline, opts);
         checkDeadline(deadline);
         if (!silent) toast(t(mode === "think" ? "cs_switchedThink" : "cs_switchedFast"), true);
         focusComposer();
@@ -231,8 +231,8 @@
   function submitPrompt(text, deadline, images) { return serializeInteraction(() => submitPromptNow(text, deadline, images)); }
 
   // 分卷未加载时只报告未确认，不因动作没有抛错而假报成功。
-  function resolveTier(mode, deadline, image, preset) {
-    return window.__AMS.resolveTier ? window.__AMS.resolveTier(mode, deadline, image, preset)
+  function resolveTier(mode, deadline, image, preset, inBroadcast) {
+    return window.__AMS.resolveTier ? window.__AMS.resolveTier(mode, deadline, image, preset, inBroadcast)
       : Promise.resolve({ requested: mode, outcome: "unconfirmed" });
   }
 
@@ -273,7 +273,7 @@
           if (imageMode && tier !== "think" && tier !== "fast") tier = getState() || "fast";
           if (tier === "think" || tier === "fast") {
             const tierDeadline = Math.min(deadline || Infinity, Date.now() + 10000);
-            selection = await resolveTier(tier, tierDeadline, !!imageMode, msg.preset); await sleep(deadline ? Math.min(200, Math.max(0, deadline - Date.now())) : 200);
+            selection = await resolveTier(tier, tierDeadline, !!imageMode, msg.preset, true); await sleep(deadline ? Math.min(200, Math.max(0, deadline - Date.now())) : 200);
           }
           if (deadline && Date.now() >= deadline) return { host: location.hostname, ok: false, code: "timeout", ...(selection ? { selection } : {}) };
           try { window.__AMS.history?.begin(msg.historyToken, msg.text, deadline, { images: images.length }); } catch (_) {}

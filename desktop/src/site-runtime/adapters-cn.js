@@ -181,9 +181,15 @@
       },
       state: function () {
         const b = this._modeBtn();
-        if (b?.getAttribute?.("data-testid") === "chat_input_action_model") return this._menuState(b);
-        const t = b ? (b.textContent || "").trim() : "";
-        return (/专家$/.test(t) || /^豆包\s+[\d.]/.test(t)) ? "think" : /快速$/.test(t) ? "fast" : null;
+        if (!b) return null;
+        const t = (b.textContent || "").trim();
+        const textState = (/专家$/.test(t) || /^豆包\s+[\d.]/.test(t)) ? "think" : /快速$/.test(t) ? "fast" : null;
+        if (b.getAttribute?.("data-testid") === "chat_input_action_model") {
+          const menuState = this._menuState(b);
+          if (menuState) return textState && textState !== menuState ? null : menuState;
+          return textState;
+        }
+        return textState;
       },
       think: async function (deadline) {
         checkDeadline(deadline); return this._select(/专家$/, "think", deadline); },

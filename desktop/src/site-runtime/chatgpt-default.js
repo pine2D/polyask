@@ -13,11 +13,16 @@
   const jointLabel = value => normalize(value).replace(/^gpt-?/, "");
   const defaults = [{ model: "Default", aliases: ["Default", "Default Recommended set of models"] }];
   const expanded = /^(?:default(?:recommendedsetofmodels)?|gpt-6(?:\.1)?(?:sol|terra|astra|luna)|gpt-6\.2(?:sol|astra))$/;
-  const legacy = /^(?:gpt-?6|6|gpt-5\.6sol|gpt-5\.[345]|latest|最新)$/;
+  const legacy = /^(?:gpt-?6(?:\.\d+)?|6(?:\.\d+)?|gpt-5\.6sol|gpt-5\.[345]|latest|最新)$/;
+  function radioTitle(node) {
+    const title = node?.querySelector?.('[data-menu-row-content] span.truncate, span');
+    if (title?.textContent?.trim()) return title.textContent;
+    return S.presetDom?.firstText ? S.presetDom.firstText(node) : node?.textContent;
+  }
   function hasPresets(adapter) {
     const root = adapter._root();
     return [...(root?.querySelectorAll('[role="menuitemradio"]') || [])]
-      .some(node => expanded.test(normalize(node.textContent)));
+      .some(node => expanded.test(normalize(radioTitle(node))));
   }
 
   // 只读闭合按钮；排除隐藏测量文案，不使用可能滞后的 effort data 属性。
@@ -57,7 +62,7 @@
   }
   async function apply(adapter, mode, deadline) {
     const resident = () => [...(adapter._root()?.querySelectorAll('[role="menuitemradio"]') || [])];
-    const knownLegacy = nodes => nodes.length > 0 && nodes.every(node => legacy.test(normalize(node.textContent)));
+    const knownLegacy = nodes => nodes.length > 0 && nodes.every(node => legacy.test(normalize(radioTitle(node))));
     if (knownLegacy(resident())) return null;
     try {
       checkDeadline(deadline);

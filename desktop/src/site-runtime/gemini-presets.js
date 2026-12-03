@@ -1,11 +1,10 @@
-// Gemini 模型与 Thinking level 分开取证；闭合按钮省略 Low，不能靠它推测等级。
+// Gemini 预设驱动：严格按保存的精确 (model, effort) 核验，不做静默别名改写或 Task 降级。
 (function () {
   'use strict';
   const S = window.__AMS, a = S?.adapters?.['gemini.google.com'], P = S?.presetDom; if (!a || !P) return;
   const MODEL = '[data-test-id^="bard-mode-option-"]';
   const ITEM = '[role="menuitemradio"],[role="menuitem"],button.mat-mdc-menu-item';
   const label = el => P.text(el.querySelector('.label')) || P.firstText(el);
-  const carbonNames = ['Most complex work', 'Code & complex work', '4 Carbon'];
   const listView = /^(?:List view|列表视图|列表視圖|清單檢視)$/i;
   const viewButtons = panel => [...panel.querySelectorAll('button,[role="button"]')]
     .filter(el => listView.test(P.text(el)) || listView.test(el.getAttribute('aria-label') || '')).filter(P.visible);
@@ -48,7 +47,6 @@
     });
   }
   a._closeList = close;
-  // 宽版和窄版入口可重绘；已在周期表时只点所属面板的 List view。
   a._openList = async function (deadline, url) {
     P.check(deadline, url);
     const surface = () => table() || root();
@@ -84,15 +82,8 @@
       return { model, effort: list.length ? P.selected(list) : null };
     } finally { await close(deadline); }
   };
-  function modelItem(items, name) {
-    if (!carbonNames.includes(name)) return P.unique(items, name);
-    // 两代列表的用途名称不同，只以当前行仍带准确的 4 Carbon 为兼容证据。
-    const carbon = items.filter(item => /^4\s+Carbon$/i.test(a._modelLabel(item.el)));
-    if (carbon.length !== 1) S.presetFail();
-    return P.unique(items, carbon[0].label);
-  }
   async function chooseModel(model, deadline, url) {
-    const item = modelItem(await open(deadline, url), model);
+    const item = P.unique(await open(deadline, url), model);
     if (!item.selected) { P.click(item.el, deadline, url); await close(deadline); }
     if (P.selected(await open(deadline, url)) !== item.label) S.presetFail();
     return item.label;
@@ -102,26 +93,18 @@
     return S.withPresetRestored(this, deadline, async (current, workDeadline) => {
       try {
         const names = P.labels(await open(workDeadline, url));
-        const requested = model ?? current.model, selected = await chooseModel(requested, workDeadline, url);
-        // 指定旧标签的目录仍须与请求同名；普通刷新直接显示网页当前名称。
-        const models = names.map(name => name === selected ? requested : name);
-        if (new Set(models).size !== models.length) S.presetFail();
-        return { models, model: requested, efforts: P.labels(await levels(workDeadline, url), true), current, primary: 'model', secondary: 'effort' };
+        const selected = model ?? current.model;
+        if (!names.includes(selected)) S.presetFail();
+        await chooseModel(selected, workDeadline, url);
+        return { models: names, model: selected, efforts: P.labels(await levels(workDeadline, url), true), current, primary: 'model', secondary: 'effort' };
       } finally { await close(workDeadline); }
     });
-  };
-  a.presetForTier = async function (preset, deadline) {
-    if (!carbonNames.includes(preset.model) && !(a._taskMode() && preset.effort !== null)) return preset;
-    const url = S.presetContext();
-    try {
-      const model = modelItem(await open(deadline, url), preset.model).label;
-      return { model, effort: a._taskMode() && !levelTrigger() ? null : preset.effort };
-    } finally { await close(deadline); }
   };
   a.applyPreset = async function (preset, deadline) {
     const url = S.presetContext();
     try {
       P.check(deadline, url); if (!S.presetValid(preset)) S.presetFail();
+      // Task 模式无 Thinking level：写前即拒，不改动当前模型选择。
       if (a._taskMode() && preset.effort !== null) S.presetFail();
       const model = await chooseModel(preset.model, deadline, url), list = await levels(deadline, url);
       if (preset.effort === null) { if (list.length) S.presetFail(); }
@@ -134,8 +117,8 @@
       }
       await close(deadline);
       const actual = await this.readPreset(deadline); P.check(deadline, url);
-      if (!S.presetSame(actual, { model, effort: preset.effort })) S.presetFail();
-      return { model: preset.model, effort: actual.effort };
+      if (!S.presetSame(actual, preset)) S.presetFail();
+      return actual;
     } finally { await close(deadline); }
   };
 })();

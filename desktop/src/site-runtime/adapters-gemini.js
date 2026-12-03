@@ -1,18 +1,27 @@
-// Gemini 站点适配器。
-// 按站分卷以遵守 300 行上限；思考等级须复读，所有菜单动作自行收尾。
+// Gemini 站点适配器：无版本号用途语义匹配 + 动态 Thinking level 能力发现，所有菜单动作自行收尾。
 (function () {
   "use strict";
   const t = globalThis.__AMS_I18N__ ? globalThis.__AMS_I18N__.t : globalThis.t;
   const S = window.__AMS;
   if (!S) return;
   const { waitFor, openMenu, clickEl, sleep, escMenus, checkDeadline, tierAction } = S;
-  const levelModels = [/^4\s+argon(?:\s|$)/i, /^4\s+hydrogen(?:\s|$)/i];
-  const neon = /^4\s+neon$/i, carbon = /^4\s+carbon$/i;
+  const THINK_RANKS = [
+    /(?:code\s*&\s*complex|most\s*complex|complex\s*work|复杂工作|复杂任务|编程与复杂|\bcarbon\b)/i,
+    /\b4\s+argon\b(?!-)/i,
+    /\b4\s+hydrogen\b(?!-)/i,
+    /\b\d+(?:\.\d+)?\s*pro\b/i,
+  ];
+  const FAST_RANKS = [
+    /(?:deeper\s*analysis|深度分析|\bneon\b)/i,
+    /(?:code\s*&\s*analysis|\b4\s+argon\b(?!-))/i,
+    /(?:everyday\s*help|all-around\s*help|日常|\b4\s+hydrogen\b(?!-))/i,
+    /\b\d+(?:\.\d+)?\s*flash\b(?!\s*-?\s*lite)/i,
+  ];
+  const LEGACY_GEMINI_RE = /\b\d+(?:\.\d+)?\s*(?:pro|flash)\b/i;
   Object.assign(S.adapters, {
     "gemini.google.com": {
       attach: async function (files, el, deadline) {
         if (Date.now() >= deadline) return false;
-        // 当前媒体入口同时声明 image/*,video/*；相机与文档入口不能接管图片。
         const findInput = () => [...document.querySelectorAll('input[type="file"]:not([capture]):not(:disabled)')]
           .find(node => (node.getAttribute('accept') || '').toLowerCase().split(',').some(type => type.trim() === 'image/*')) || null;
         const add = [...document.querySelectorAll("button")].find(node =>
@@ -24,7 +33,6 @@
             if (add.getAttribute('aria-expanded') !== 'true') add.click();
             try { input = await waitFor(findInput, 1500, 120, deadline); }
             catch (error) {
-              // 保留 uploadImages 的超时码；其它等待故障仍按上传失败处理。
               if (error?.message === 'timeout' && Date.now() >= deadline) return false;
               throw error;
             }
@@ -33,13 +41,10 @@
           return await S.setInputFiles(input, files, el, deadline);
         } finally {
           escMenus();
-          // Gemini 的 Escape 可能不收菜单；仅切回仍展开的上传触发器。
           if (add?.getAttribute('aria-expanded') === 'true') add.click();
         }
       },
       _MI: "button.mat-mdc-menu-item, [role=menuitem], [role=menuitemradio]",
-      // 只认可见项：页面常驻隐藏的导出菜单（`gv-pm-saved-export-menu gv-hidden` 的 JSON/Markdown 也是
-      // [role=menuitem]），拿它当「菜单已展开」会让模型按钮永远不被点开（真机 2026-08-14）。
       _items: function () { return [...document.querySelectorAll(this._MI)]
         .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }); },
       _find: function (re) {
@@ -51,8 +56,12 @@
         const rows = this._listRoot?.()?.querySelectorAll('[data-test-id^="bard-mode-option-"]');
         return rows?.length ? [...rows].filter(S.presetDom.visible) : this._items();
       },
-      // 新菜单把用途放在 label、模型名放在 sublabel；旧菜单顺序相反。
-      // 内置推荐只在这两处文本中辨认版本开头的模型名，不依赖用途说明。
+      _rowTexts: function (el) {
+        const primary = (el.querySelector?.(".label")?.textContent || "").trim();
+        const sub = (el.querySelector?.(".sublabel")?.textContent || "").trim();
+        const fallback = (el.textContent || "").trim();
+        return { primary: primary || fallback, sub, combined: [primary, sub].filter(Boolean).join(" ") || fallback };
+      },
       _modelLabel: function (el) {
         const labels = [".label", ".sublabel"].map(selector => (el.querySelector?.(selector)?.textContent || "").trim());
         const models = labels.filter(text => /^\d+(?:\.\d+)*\s+\S/.test(text));
@@ -64,8 +73,9 @@
           .filter(el => el.getBoundingClientRect().height > 0);
         if (marked.length) return marked.length === 1 ? marked[0] : null;
         return [...document.querySelectorAll("button")]
-        .find((b) => /mode picker/i.test(b.getAttribute("aria-label") || "")) ||
-        document.querySelector('button[class*="input-area-swi"]'); },
+          .find((b) => /mode picker/i.test(b.getAttribute("aria-label") || "")) ||
+          document.querySelector('button[class*="input-area-swi"]');
+      },
       _taskMode: function () {
         const selected = [...document.querySelectorAll('chat-spark-toggle button[aria-pressed="true"]')]
           .filter(el => el.getBoundingClientRect().height > 0);
@@ -84,48 +94,47 @@
         if (!ok) throw new Error("Gemini: 模型菜单未展开");
         if (this._periodicTable?.()) await this._openList(deadline, S.presetContext());
       },
-      // 收尾：**escMenus 对 Gemini 无效**（真机 2026-08-31：Escape 与点 cdk backdrop 都关不掉，
-      // aria-expanded 一直是 true），只有再点一次触发器才收 → 先 Escape 再兜底点触发器。
-      // 菜单不关会罩住输入框，让随后的注入点空。
       _close: async function (deadline) {
         if (this._listPicker?.()) return this._closeList(deadline);
-        // 清理允许到期后关闭已开的菜单；不选项、不启动新等待。
         escMenus();
         if (!this._items().length) return;
         if (!deadline || Date.now() < deadline) await sleep(Math.min(250, Math.max(0, (deadline || Infinity) - Date.now())));
         if (!this._items().length) return;
         clickEl(this._modelBtn()); if (!deadline || Date.now() < deadline) await sleep(Math.min(300, Math.max(0, (deadline || Infinity) - Date.now())));
       },
+      _matchModelRow: function (patterns) {
+        const rows = this._modelRows().filter(el => {
+          const { primary, combined } = this._rowTexts(el);
+          return !/^(?:auto|自动|自動)$/i.test(primary) && !/\bflash[\s-]*lite\b/i.test(combined);
+        });
+        for (const pattern of patterns) {
+          const hits = rows.filter(el => pattern.test(this._rowTexts(el).combined));
+          if (!hits.length) continue;
+          const el = hits[0];
+          return { el, invalid: hits.length !== 1 || !!el.disabled || el.getAttribute("aria-disabled") === "true" };
+        }
+        return null;
+      },
       _selectModel: async function (re, deadline) {
         try {
           checkDeadline(deadline);
           await this._openModelMenu(deadline);
           const patterns = Array.isArray(re) ? re : [re];
-          const match = await waitFor(() => {
-            for (const pattern of patterns) {
-              const matches = this._modelRows().filter(el => pattern.test(this._modelLabel(el)));
-              if (!matches.length) continue;
-              const el = matches[0];
-              return { el, invalid: matches.length !== 1 || el.disabled || el.getAttribute("aria-disabled") === "true" };
-            }
-            return null;
-          }, 3500, 120, deadline);
+          const match = await waitFor(() => this._matchModelRow(patterns), 3500, 120, deadline);
           if (!match) throw new Error("Gemini: 未找到模型 " + re);
-          // waitFor 会捕获回调异常；校验在外面做，禁用/歧义立即失败且不退选 Pro。
           if (match.invalid) throw new Error("Gemini: 模型不可用或选项歧义");
-          const item = match.el;
-          const model = this._modelLabel(item);
+          const item = match.el, label = this._rowTexts(item).primary;
           if (!this._selected(item)) {
             tierAction(deadline, () => clickEl(item)); await sleep(700, deadline);
           }
-          return model;
+          return label;
         } finally { await this._close(deadline); }
       },
       _selected: function (el) { return el.classList.contains("selected") || el.getAttribute("aria-checked") === "true"; },
       _openLevel: async function (re, deadline, required, allowLegacy = false) {
         const trig = await waitFor(() => this._find(/thinking level|思考(等级|程度)?/i), 3500, 120, deadline);
         if (!trig && required) throw new Error("Gemini: 思考等级入口未找到");
-        if (!trig) return null; // Pro 旧布局可没有等级菜单。
+        if (!trig) return null;
         const patterns = Array.isArray(re) ? re : [re];
         const inLevelMenu = node => {
           if (trig.contains?.(node)) return true;
@@ -135,11 +144,7 @@
         };
         const findLevel = () => {
           for (const pattern of patterns) {
-            const el = this._items().find(node => {
-              const text = (node.textContent || "").trim();
-              // 入口后代或明确关联的旧浮层；同 role 的其它菜单不得当等级证据。
-              return pattern.test(text) && inLevelMenu(node);
-            });
+            const el = this._items().find(node => pattern.test((node.textContent || "").trim()) && inLevelMenu(node));
             if (el) return el;
           }
           return null;
@@ -148,7 +153,6 @@
         for (let i = 0; i < 6 && !lvl; i++) {
           if (!findLevel()) tierAction(deadline, () => openMenu(trig));
           lvl = await waitFor(findLevel, 600, 120, deadline);
-          // 旧嵌套 Standard/Extended 同样有等级入口，不能误当缺 Low 的新版。
           const labels = this._items().filter(inLevelMenu).map(el => (el.textContent || "").trim());
           if (!lvl && allowLegacy && labels.some(text => /^(extended|扩展)/i.test(text)) &&
             !labels.some(text => /^(low\b|medium\b|high\b|低|中|高)/i.test(text))) return null;
@@ -157,26 +161,24 @@
         if (lvl.disabled || lvl.getAttribute("aria-disabled") === "true") throw new Error("Gemini: 思考等级不可用");
         return lvl;
       },
-      // 旧 Extended 是直达开关；新版跨模型记忆 Low/Medium/High，快档必须重置 Low。
-      _setThinking: async function (re, on = true, deadline, expectedModel) {
+      _setThinking: async function (re, on = true, deadline, expectedLabel) {
         const confirmModel = () => {
-          if (!expectedModel) return;
-          const rows = this._modelRows().filter(el => expectedModel.test(this._modelLabel(el)));
+          if (!expectedLabel) return;
+          const rows = this._modelRows().filter(el => this._rowTexts(el).primary === expectedLabel);
           if (rows.length !== 1 || !this._selected(rows[0])) throw new Error("Gemini: 模型未生效");
         };
         try {
           checkDeadline(deadline);
           await this._openModelMenu(deadline);
           confirmModel();
-          let required = !!expectedModel;
+          let required = !!expectedLabel;
           const directRe = Array.isArray(re) ? re[0] : re;
           const direct = required ? null : this._items().find(el => {
             const text = (el.textContent || "").trim();
             return directRe.test(text) && /^(extended thinking\b|extended$|扩展思考(?:\s|$)|扩展$)/i.test(text);
           });
           if (direct) {
-            const active = this._selected(direct);
-            if (active !== on) tierAction(deadline, () => clickEl(direct));
+            if (this._selected(direct) !== on) tierAction(deadline, () => clickEl(direct));
             await sleep(400, deadline); await this._close(deadline); return;
           }
           if (!on) {
@@ -191,7 +193,6 @@
             tierAction(deadline, () => clickEl(lvl));
           }
           await sleep(400, deadline); await this._close(deadline);
-          // Low 的闭合标签省略等级，不能仅靠标签证明；重开真实子菜单复读 selected。
           if (required || /^(high\b|高)/i.test((lvl.textContent || "").trim())) {
             await this._openModelMenu(deadline);
             confirmModel();
@@ -206,18 +207,18 @@
           { name: t("diag_tierReadable"), ok: this.state() != null, kind: "tier" },
         ];
       },
-      // Chat 的 Low 可在闭合按钮上省略；Task 的选项只有模型。
-      // 实际等级确认由本次动作复读子菜单并回传，state 始终只读、不开菜单。
       state: function () {
-        const t = this._modelBtn()?.getAttribute("aria-label") || "";
-        if (this._taskMode()) return /\bneon$/i.test(t) ? "fast" : /\bcarbon$/i.test(t) ? "think" : null;
-        if (/\b(?:neon|argon|carbon|hydrogen)(?:\s|$)/i.test(t)) {
-          const low = /\blow\b|低/i.test(t), high = /\bhigh\b|高/i.test(t);
-          return low !== high ? (low ? "fast" : "think") : null;
+        const label = this._modelBtn()?.getAttribute("aria-label") || "";
+        if (this._taskMode()) {
+          return /\b(?:deeper\s*analysis|neon)\b|深度分析/i.test(label) ? "fast"
+            : /\b(?:code\s*&\s*complex|complex\s*work|carbon)\b|复杂/i.test(label) ? "think" : null;
         }
-        return /flash/i.test(t) ? "fast" : (/\bpro\b|extended|扩展/i.test(t) ? "think" : null);
+        if (/\bmedium\b|(?:\s|^)中(?:\s|$)/i.test(label)) return null;
+        const low = /\blow\b|低/i.test(label), high = /\bhigh\b|高/i.test(label);
+        if (low || high) return low !== high ? (low ? "fast" : "think") : null;
+        if (/\bflash\b(?!\s*-?\s*lite)/i.test(label)) return "fast";
+        return /\bpro\b|extended|扩展/i.test(label) ? "think" : null;
       },
-      // 最后一条回答（真机审计锚点 2026-07：每条回答一个 <message-content>，正文在 .markdown）
       answer: function () {
         const els = document.querySelectorAll("message-content");
         if (!els.length) return null;
@@ -227,23 +228,20 @@
       _setTier: async function (mode, deadline) {
         checkDeadline(deadline);
         const think = mode === "think", high = /^(high\b|高)/i, extended = /^(extended|扩展)/i;
+        const ranks = think ? THINK_RANKS : FAST_RANKS;
         if (this._taskMode()) {
-          const target = think ? carbon : neon;
-          await this._selectModel(target, deadline);
+          const picked = await this._selectModel(ranks.slice(0, 1), deadline);
           try {
             await this._openModelMenu(deadline);
             const selected = this._modelRows().filter(el => this._selected(el));
-            if (!this._taskMode() || selected.length !== 1 || !target.test(this._modelLabel(selected[0])))
+            if (!this._taskMode() || selected.length !== 1 || this._rowTexts(selected[0]).primary !== picked)
               throw new Error("Gemini: Task 模型未生效");
             return { outcome: "mode_only", observed: mode };
           } finally { await this._close(deadline); }
         }
-        const preferred = [think ? carbon : neon, ...levelModels];
-        const legacy = think ? /\b\d+(?:\.\d+)?\s*pro\b/i : /\b\d+(?:\.\d+)?\s*flash\b(?!\s*-?\s*lite)/i;
-        const label = await this._selectModel([...preferred, legacy], deadline);
-        const modern = preferred.find(pattern => pattern.test(label));
-        if (modern) {
-          await this._setThinking(think ? high : /^(low\b|低)/i, true, deadline, modern);
+        const picked = await this._selectModel(ranks, deadline);
+        if (!LEGACY_GEMINI_RE.test(picked)) {
+          await this._setThinking(think ? high : /^(low\b|低)/i, true, deadline, picked);
           return { outcome: "mode_only", observed: mode };
         }
         await this._setThinking(think ? [extended, high] : extended, think, deadline);
@@ -251,6 +249,5 @@
       think: function (deadline) { return this._setTier("think", deadline); },
       fast: function (deadline) { return this._setTier("fast", deadline); },
     },
-
   });
 })();

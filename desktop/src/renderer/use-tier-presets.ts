@@ -93,7 +93,7 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
     const selected = new Set(MODES.map(mode => draftRef.current[mode]?.model).filter((value): value is string => !!value));
     for (const model of selected) {
       const missing = !first.models.includes(model);
-      if (next.has(model) || (missing && site !== 'gemini')) continue;
+      if (next.has(model) || missing) continue;
       try {
         const result = await shell.getTierPresets(site, model); if (!current(ticket)) return;
         next.set(model, result);
@@ -145,7 +145,7 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
   const cancel = (mode?: PresetMode) => {
     setDrafts(draft => mode ? { ...draft, [mode]: savedRef.current[mode] } : savedRef.current); setNotice(null);
   };
-  const modelAvailable = (model: string) => !!models && (models.includes(model) || site === 'gemini' && catalogs.has(model));
+  const modelAvailable = (model: string) => !!models && models.includes(model);
   const available = (draft: PresetDraft | null) => !!draft && modelAvailable(draft.model) &&
     (draft.effort === null ? catalogs.get(draft.model)?.efforts.length === 0 : typeof draft.effort === 'string' && catalogs.get(draft.model)?.efforts.includes(draft.effort));
   return { saved, drafts, models, catalogs, pending, notice, refresh, chooseModel, chooseEffort, useCurrent, save, cancel, available, modelAvailable };

@@ -13,6 +13,7 @@ import { SiteNavigationPolicy } from "./navigation-guard";
 import { reassertPainting } from "./paint-recovery";
 import { allowAppNavigationUnload } from "./app-navigation-unload";
 import { ExternalOpenGate, handsOffToBrowser } from "./site-external-links";
+import { attachSiteCompatCss } from "./site-compat-css";
 
 export type SiteWebRtcPolicy = "default" | "disable_non_proxied_udp";
 
@@ -141,6 +142,7 @@ export function createSiteView(
   // 被遮挡时提交的跨文档导航会让新文档的渲染部件以 hidden 诞生、永久停帧（I1，见 paint-recovery.ts）；
   // 每次主帧提交后重申一次「不节流」把它救回来。当前值不是 false（空闲节流实验接管中）时不动。
   contents.on("did-navigate", () => reassertPainting(contents));
+  attachSiteCompatCss(site, contents);
   // window.open carries no originating frame, so it can come from any embedded
   // third-party frame. It is never allowed to raise a real window; the policy
   // only decides whether the target may replace the guarded view (same-site

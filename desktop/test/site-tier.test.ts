@@ -77,3 +77,62 @@ test('custom tier requires an exact receipt for model and effort, not only a coa
     }
   } finally { channel.dispose(); }
 });
+
+test('Kimi manual setTier allows a single /agent model-switch navigation and rejects reloads or second navigations', async () => {
+  const makeKimi = () => {
+    const channel = new SiteCommandChannel();
+    const listeners = new Map<string, Set<(...args: any[]) => void>>();
+    let url = 'https://www.kimi.com/chat/123', sent: SiteCommandEnvelope | undefined;
+    const contents = {
+      id: 210, isDestroyed: () => false, getURL: () => url,
+      send: (_key: string, envelope: SiteCommandEnvelope) => { sent = envelope; },
+      on: (event: string, fn: (...args: any[]) => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set());
+        listeners.get(event)!.add(fn);
+      },
+      removeListener: (event: string, fn: (...args: any[]) => void) => { listeners.get(event)?.delete(fn); },
+      emit: (event: string, ...args: any[]) => { listeners.get(event)?.forEach(fn => fn(...args)); }
+    };
+    const reply = (ok = true) => {
+      assert.ok(sent);
+      channel.receive(contents as any, { requestId: sent.requestId, result: {
+        ok, selection: { requested: 'think', outcome: 'mode_only', observed: 'think' }
+      } });
+    };
+    return { channel, contents, setUrl: (next: string) => { url = next; }, reply };
+  };
+  // 1. Single in-page /agent navigation succeeds
+  {
+    const f = makeKimi();
+    try {
+      const p = switchSiteTier('kimi', { webContents: f.contents } as any, null, false, f.channel, 'think', Date.now() + 1000);
+      f.setUrl('https://www.kimi.com/agent?chat_enter_method=change_model');
+      f.contents.emit('did-navigate-in-page', {}, 'https://www.kimi.com/agent?chat_enter_method=change_model', true);
+      f.reply();
+      assert.equal((await p).ok, true);
+    } finally { f.channel.dispose(); }
+  }
+  // 2. Second navigation to another chat rejects
+  {
+    const f = makeKimi();
+    try {
+      const p = switchSiteTier('kimi', { webContents: f.contents } as any, null, false, f.channel, 'think', Date.now() + 1000);
+      f.setUrl('https://www.kimi.com/agent');
+      f.contents.emit('did-navigate-in-page', {}, 'https://www.kimi.com/agent', true);
+      f.setUrl('https://www.kimi.com/agent?other=1');
+      f.contents.emit('did-navigate', {}, 'https://www.kimi.com/agent?other=1', 200, 'OK');
+      f.reply();
+      assert.equal((await p).code, 'not_ready');
+    } finally { f.channel.dispose(); }
+  }
+  // 3. Same-URL full reload rejects
+  {
+    const f = makeKimi();
+    try {
+      const p = switchSiteTier('kimi', { webContents: f.contents } as any, null, false, f.channel, 'think', Date.now() + 1000);
+      f.contents.emit('did-navigate', {}, 'https://www.kimi.com/chat/123', 200, 'OK');
+      f.reply();
+      assert.equal((await p).code, 'not_ready');
+    } finally { f.channel.dispose(); }
+  }
+});

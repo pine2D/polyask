@@ -37,30 +37,29 @@
     }).then(respond, () => respond({ ok: false, code: Date.now() >= Number(msg.deadline) ? "timeout" : "error" }));
     return true;
   };
-  S.resolveTier = async function (mode, deadline = Date.now() + 10000, image, preset) {
+  S.resolveTier = async function (mode, deadline = Date.now() + 10000, image, preset, inBroadcast = false) {
     const unconfirmed = { requested: mode, outcome: "unconfirmed" };
     if (!["think", "fast"].includes(mode) || Date.now() >= deadline) return unconfirmed;
+    const opts = { inBroadcast: !!inBroadcast };
     if (preset !== undefined && preset !== null) {
       const a = S.pickAdapter();
       try {
         if (!S.presetValid?.(preset) || !a?.applyPreset) return unconfirmed;
-        // Gemini 的用途标签会改名，Task 也可能只提供模型。按实际目标复读再报告。
-        const target = a.presetForTier ? await a.presetForTier(preset, deadline) : preset;
-        if (!S.presetValid(target)) return unconfirmed;
-        await a.applyPreset(target, deadline, image);
-        if (!S.presetSame(await S.readPreset(a, deadline), target)) return unconfirmed;
-        return { requested: mode, observed: mode, outcome: target.effort === preset.effort ? 'preferred' : 'alternative',
-          model: target.effort ? `${target.model} · ${target.effort}` : target.model };
+        await a.applyPreset(preset, deadline, image, opts);
+        if (!S.presetSame(await S.readPreset(a, deadline), preset)) return unconfirmed;
+        return { requested: mode, observed: mode, outcome: "preferred",
+          model: preset.effort ? `${preset.model} · ${preset.effort}` : preset.model };
       } catch (_) { return unconfirmed; }
     }
     // 专用适配器失败只走其既有两次尝试，不把“不安全”异常转给别的点击策略。
-    const action = await S.runModeAction(mode, true, image, deadline);
+    const action = await S.runModeAction(mode, true, image, deadline, opts);
     if (!action || Date.now() >= deadline) return unconfirmed;
-    // 证据仅存在于本次调用；收尾失败/超时不会抵达这里，当前明确相反的状态也不能被旧读数覆盖。
+    // 证据仅存在于本次调用；收尾失败/超时不会抵达这里，相反档位或同档位异模型冲突均判未确认。
     if (action.selection !== undefined) {
       try {
-        const latest = current(mode)?.observed;
-        if (["think", "fast"].includes(latest) && latest !== mode) return unconfirmed;
+        const latest = current(mode);
+        if (["think", "fast"].includes(latest?.observed) && latest.observed !== mode) return unconfirmed;
+        if (latest?.model && action.selection?.model && latest.model !== action.selection.model) return unconfirmed;
         return normalize(action.selection, mode);
       } catch (_) { return unconfirmed; }
     }

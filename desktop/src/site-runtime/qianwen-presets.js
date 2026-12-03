@@ -66,7 +66,9 @@
     try {
       const b = modeButton(), m = modelButton(); if (!P.visible(b) || (!m && ![...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some(el => P.visible(el) && /^(日常|Daily)$/i.test(P.text(el))))) return null;
       const toggle = b.getAttribute('aria-haspopup') !== 'menu'; if (toggle && !m) return null;
-      const model = m ? modelName() : modeName(), effort = m ? toggle ? this._isThink(b) ? 'On' : 'Off' : modeName() : null;
+      const toggleState = toggle ? this._thinkState(b) : null;
+      if (toggle && !toggleState) return null;
+      const model = m ? modelName() : modeName(), effort = m ? toggle ? toggleState === 'think' ? 'On' : 'Off' : modeName() : null;
       const result = { model, effort }; return S.presetValid(result) ? result : null;
     } catch (_) { return null; }
   };
@@ -107,8 +109,9 @@
       const hasModel = !!modelButton(); if (hasModel) await chooseModel(preset.model, deadline, url);
       const button = modeButton();
       if (button?.getAttribute('aria-haspopup') !== 'menu') {
-        if (!['Off', 'On'].includes(preset.effort)) S.presetFail();
-        if (this._isThink(button) !== (preset.effort === 'On')) P.click(button, deadline, url);
+        const ts = this._thinkState(button);
+        if (!['Off', 'On'].includes(preset.effort) || !ts) S.presetFail();
+        if ((ts === 'think') !== (preset.effort === 'On')) P.click(button, deadline, url);
       } else {
         if (!hasModel && preset.effort !== null || hasModel && preset.effort === null) S.presetFail();
         const item = P.unique(await modes(deadline, url), hasModel ? preset.effort : preset.model);

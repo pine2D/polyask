@@ -50,7 +50,30 @@
         const entries = this._modelTriggers();
         return entries.length === 1 ? entries[0] : null;
       },
-      _MODELS: [{ model: "Qwen-快速", aliases: ["Qwen-快速"] }, { model: "Qwen3.7-千问", aliases: ["Qwen3.7-千问"] }],
+      // 无版本号日常通用模型识别：认 Qwen-快速 与任意版本 Qwen<v>-千问；排除 Max/Pro/Coder/Preview 专用或未核实模型。
+      _normalizeModel: function (text) {
+        return String(text || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, " ").trim();
+      },
+      _dailyRank: function (text) {
+        const s = this._normalizeModel(text);
+        if (!s || /\b(?:max|pro|coder|preview|beta)\b/i.test(s)) return 0;
+        if (/^Qwen-?快速$/i.test(s)) return 1;
+        if (/^Qwen\d+(?:\.\d+)?-千问$/i.test(s)) return 2;
+        return 0;
+      },
+      _matchModel: function (nodes, infoOf) {
+        const getInfo = infoOf || (node => this._candidateInfo(node));
+        const usable = nodes.map(candidate => ({ candidate, info: getInfo(candidate) }))
+          .filter(({ info }) => info && info.visible && !info.disabled)
+          .map(({ candidate, info }) => ({ candidate, model: this._normalizeModel(info.text), rank: this._dailyRank(info.text) }))
+          .filter(item => item.rank > 0);
+        for (const rank of [1, 2]) {
+          const hits = usable.filter(item => item.rank === rank);
+          if (hits.length === 1) return { candidate: hits[0].candidate, model: hits[0].model };
+          if (hits.length > 1) return null;
+        }
+        return null;
+      },
       _candidateInfo: function (node) {
         const r = node.getBoundingClientRect();
         const style = typeof getComputedStyle === "function" ? getComputedStyle(node) : null;
@@ -60,7 +83,6 @@
           disabled: !!node.disabled || node.getAttribute("aria-disabled") === "true" ||
             node.getAttribute("data-disabled") != null };
       },
-      _matchModel: function (nodes) { return S.matchSelection(nodes, this._MODELS, this._candidateInfo); },
       _modelDialog: function (trigger) {
         const usable = node => node && node.getAttribute("role") === "dialog" && this._candidateInfo(node).visible;
         const id = trigger.getAttribute("aria-controls");
@@ -89,7 +111,7 @@
           const node = label.closest("div.group.cursor-pointer");
           if (node && dialog.contains(node) && !options.some(option => option.node === node)) options.push({ node, label });
         }
-        return S.matchSelection(options, this._MODELS, option => {
+        return this._matchModel(options, option => {
           const node = this._candidateInfo(option.node), label = this._candidateInfo(option.label);
           return { text: label.text, visible: node.visible && label.visible, disabled: node.disabled || label.disabled };
         });
@@ -117,19 +139,39 @@
       },
       _thinkBtn: function () {
         const usable = node => { const info = this._candidateInfo(node); return info.visible && !info.disabled; };
-        const menu = [...document.querySelectorAll('button[aria-haspopup="menu"]')].find((b) => {
+        const layout = S.findComposer?.()?.closest?.("[data-chat-input-layout]");
+        const scope = layout || document;
+        const menu = [...scope.querySelectorAll('button[aria-haspopup="menu"]')].find((b) => {
           const label = (b.getAttribute("aria-label") || b.textContent || "").trim();
           return usable(b) && /^(快速|思考研究|Fast|Thinking Research)$/i.test(label);
         });
         if (menu) return menu;
+        // 2026-12 真机：模式按钮改回带 aria-pressed 的裸切换键（如 aria-label="思考研究"）。
+        const pressedToggle = [...scope.querySelectorAll("button[aria-pressed]")].filter(usable).find((b) => {
+          const label = (b.getAttribute("aria-label") || b.textContent || "").trim();
+          return /^(思考研究|思考|Thinking(?:\s+Research)?)$/i.test(label);
+        });
+        if (pressedToggle) return pressedToggle;
         return [...document.querySelectorAll("button")].filter(usable)
-          .find((b) => [...b.querySelectorAll("span")].some((x) => /^(思考|Thinking)$/i.test((x.textContent || "").trim())) || /^(思考|Thinking)$/i.test((b.textContent || "").trim()));
+          .find((b) => {
+            const label = (b.getAttribute("aria-label") || "").trim();
+            return /^(思考研究|思考|Thinking(?:\s+Research)?)$/i.test(label) ||
+              [...(b.querySelectorAll?.("span") || [])].some((x) => /^(思考研究|思考|Thinking(?:\s+Research)?)$/i.test((x.textContent || "").trim())) ||
+              /^(思考研究|思考|Thinking(?:\s+Research)?)$/i.test((b.textContent || "").trim());
+          }) || null;
       },
-      _isThink: function (b) {
-        if (b && b.getAttribute("aria-haspopup") === "menu")
-          return /思考研究|Thinking Research/i.test(b.getAttribute("aria-label") || b.textContent || "");
-        return !!b && (b.className || "").split(/\s+/).includes("text-theme");
+      _thinkState: function (b) {
+        if (!b) return null;
+        if (b.getAttribute("aria-haspopup") === "menu") {
+          const label = (b.getAttribute("aria-label") || b.textContent || "").trim();
+          if (/思考研究|Thinking Research/i.test(label)) return "think";
+          return /^(快速|Fast)/i.test(label) ? "fast" : null;
+        }
+        const pressed = b.getAttribute("aria-pressed");
+        if (pressed !== null) return pressed === "true" ? "think" : pressed === "false" ? "fast" : null;
+        return (b.className || "").split(/\s+/).includes("text-theme") ? "think" : "fast";
       },
+      _isThink: function (b) { return this._thinkState(b) === "think"; },
       _modeOnly: function () {
         const daily = [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].some((e) => {
           const r = e.getBoundingClientRect();
@@ -141,9 +183,9 @@
       _setThink: async function (on, deadline) {
         try {
           checkDeadline(deadline);
-          const b = this._thinkBtn();
+          const b = this._thinkBtn(), goal = on ? "think" : "fast";
           if (!b) throw new Error("千问: 思考按钮未找到"); // 常驻 composer，缺失即异常
-          if (this._isThink(b) === on) return;
+          if (this._thinkState(b) === goal) return;
           if (b.getAttribute("aria-haspopup") === "menu") {
             tierAction(deadline, () => b.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, view: window, detail: 1, button: 0 })));
             const re = on ? /思考研究|Thinking Research/i : /^快速|^Fast/i;
@@ -153,9 +195,12 @@
             if (!item) { escMenus(); throw new Error("千问: 模式选项未找到"); }
             tierAction(deadline, () => item.click()); await sleep(500, deadline);
             escMenus();
-          } else { tierAction(deadline, () => b.click()); await sleep(300, deadline); }
+          } else {
+            if (this._thinkState(b) === null) throw new Error("千问: 思考开关状态未知");
+            tierAction(deadline, () => b.click()); await sleep(300, deadline);
+          }
           const after = this._thinkBtn();
-          if (!after || this._isThink(after) !== on) { escMenus(); throw new Error("千问: 思考开关未生效"); }
+          if (!after || this._thinkState(after) !== goal) { escMenus(); throw new Error("千问: 思考开关未生效"); }
         } finally { escMenus(); }
       },
       diagnose: function () {
@@ -169,7 +214,7 @@
         const m = this._trigger(), b = this._thinkBtn();
         if (!b) return null;
         if (m ? !this._matchModel([m]) : !this._modeOnly()) return null;
-        return this._isThink(b) ? "think" : "fast";
+        return this._thinkState(b);
       },
       selection: function (mode) {
         const observed = this.state();

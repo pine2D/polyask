@@ -1,4 +1,4 @@
-// Kimi 设置探测不换模型（会离开会话）；实际切档允许网站自身的模型导航。
+// Kimi 预设驱动：设置探测不换模型；群发态不跨模型离会话，手动切档允许跟随模型导航；收尾等真实退场不再阻挡。
 (function () {
   'use strict';
   const S = window.__AMS, a = S?.adapters?.['kimi.com'], P = S?.presetDom; if (!a || !P) return;
@@ -15,10 +15,40 @@
       .filter(el => /^(Thinking effort|思考强度|思考强度设置|推理强度)$/i.test(P.text(el.querySelector('.effort-title'))));
     if (list.length > 1) S.presetFail(); return list[0] || null;
   }
-  const close = deadline => {
+  function menuBlocking(containers) {
+    const active = containers.filter(el => el?.isConnected && P.visible(el));
+    if (!active.length) return false;
+    // 真实浏览器：检查进行中的退场动画或是否仍在像素上拦截 composer/触发器/发送键；JSDOM 静态 leaving 桩不死等。
+    const hasAnimApi = typeof active[0].getAnimations === 'function';
+    if (!hasAnimApi) return active.some(el => !el.closest('.kimi-menu-leave-active'));
+    const points = [S.findComposer?.(), a._entry?.(), document.querySelector('.send-button-container')]
+      .filter(Boolean).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+    return active.some(el => {
+      if (getComputedStyle(el).pointerEvents === 'none') {
+        const hitInteractive = points.some(r => {
+          const hit = document.elementFromPoint?.(r.left + r.width / 2, r.top + r.height / 2);
+          return hit && el.contains(hit);
+        });
+        if (!hitInteractive) return false;
+      }
+      if (el.getAnimations({ subtree: true }).some(anim => anim.playState === 'running')) return true;
+      return points.some(r => {
+        const hit = document.elementFromPoint?.(r.left + r.width / 2, r.top + r.height / 2);
+        return hit && el.contains(hit);
+      });
+    });
+  }
+  async function close(deadline) {
     const opened = [...roots(), P.owned(effortRow())].filter(Boolean);
-    return P.close(() => [...new Set([...roots(), ...opened.filter(visible)])], deadline, d => a._close(d));
-  };
+    const containers = [...new Set([
+      ...opened.map(el => el.closest('[role="menu"],.kimi-menu-positioner') || el),
+      ...document.querySelectorAll('.kimi-menu-positioner[role="menu"]')
+    ])].filter(Boolean);
+    await P.close(() => [...new Set([...roots(), ...opened.filter(visible)])], deadline, d => a._close(d));
+    if (Date.now() < deadline && menuBlocking(containers)) {
+      await S.waitFor(() => !menuBlocking(containers), Math.min(600, Math.max(0, deadline - Date.now())), 40, deadline);
+    }
+  }
   async function open(deadline, url) {
     P.check(deadline, url); if (!roots().length) P.click(a._entry(), deadline, url);
     return P.wait(() => roots().length && models().length ? models() : null, deadline, url);
@@ -64,14 +94,14 @@
       return { models: list, model: selected, efforts: P.labels(await efforts(deadline, url), true), current, primary: 'model', secondary: 'effort' };
     } finally { await close(deadline); }
   };
-  a.applyPreset = async function (preset, deadline) {
+  a.applyPreset = async function (preset, deadline, _image, opts) {
     let url = S.presetContext();
     try {
       P.check(deadline, url); if (!S.presetValid(preset)) S.presetFail();
       const item = P.unique(await open(deadline, url), preset.model);
       if (!item.selected) {
+        if (opts?.inBroadcast) S.presetFail('preset_model_switch_required');
         const host = location.hostname; P.click(item.el, deadline, url);
-        // 唯一允许跟随导航的预设动作；只在目标模型确实回显且仍在本站时继续。
         if (!await S.waitFor(() => location.hostname === host && this._model() === preset.model, 1600, 60, deadline)) S.presetFail();
         S.checkDeadline(deadline); url = S.presetContext();
         await close(deadline);

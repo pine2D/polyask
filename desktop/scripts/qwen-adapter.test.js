@@ -79,11 +79,13 @@ test("模型控件中的规范别名与模式共同证明首选，陌生模型�
   assert.deepEqual(selection(adapter, "fast"), { outcome: "preferred", observed: "fast", model: "Qwen3.7-千问" });
   await adapter.think();
   assert.deepEqual(selection(adapter, "think"), { outcome: "preferred", observed: "think", model: "Qwen3.7-千问" });
-  for (const model of ["Qwen3.7-Max", "Qwen3.7-千问-Max", "Qwen3.7-千问 Pro", "Qwen3.8-千问"]) {
+  for (const model of ["Qwen3.7-Max", "Qwen3.7-千问-Max", "Qwen3.7-千问 Pro", "Qwen3.8-Coder"]) {
     state.model = model;
     assert.equal(adapter.state(), null, model);
     assert.equal(selection(adapter, "think").outcome, "unconfirmed", model);
   }
+  state.model = "Qwen3.8-千问";
+  assert.equal(adapter.state(), "think", "版本升级后的通用千问模型应无版本号识别");
   assert.equal(state.clicks.length, 0, "精确模型已选时不应再次打开菜单，读取也无副作用");
 });
 
@@ -107,7 +109,7 @@ test("日常页从 Max 选择 Qwen-快速，并分别确认模型与模式", asy
 
 for (const choices of [
   [{ text: "Qwen3.7-千问", disabled: true }], [{ text: "Qwen3.7-千问", hidden: true }],
-  [{ text: "Qwen3.7-千问" }, { text: "Qwen3.7-千问" }], [{ text: "Qwen3.8-千问" }], [],
+  [{ text: "Qwen3.7-千问" }, { text: "Qwen3.7-千问" }], [{ text: "Qwen3.8-Coder" }], [],
 ]) {
   test(`无唯一可用的维护模型时不点击：${JSON.stringify(choices)}`, async () => {
     const { adapter, state } = fixture({ choices });

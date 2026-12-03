@@ -8,6 +8,11 @@
   const S = window.__AMS;
   if (!S) return;
   const { waitFor, openMenu, clickEl, sleep, escMenus, checkDeadline, tierAction } = S;
+  function modelTitle(node) {
+    const title = node?.querySelector?.('[data-menu-row-content] span.truncate, span');
+    if (title?.textContent?.trim()) return title.textContent;
+    return node?.innerText != null ? node.innerText : node?.textContent;
+  }
 
   Object.assign(S.adapters, {
     "chatgpt.com": {
@@ -18,9 +23,9 @@
       // 打开时显示控件名 Thinking effort。中文界面档位词仍为候选、待真机验证。
       // 菜单开着时 pill 文本变控件名「Thinking effort」（真机 2026-08-31）——不是档位，state() 判非终态
       _OPEN_PILL: /^(thinking effort|思考(强度|力度)?)$/i,
-      // 旧模型会把版本前缀并进 pill（实测如 5.5Pro / 5.5Instant），先剥掉再判档。
+      // 旧模型/Latest 会把版本前缀并进 pill（实测如 6.2 Extra High / 6 Pro / 5.5Pro / 5.5Instant），先剥掉再判档。
       _tier: function (text) {
-        return (text || "").trim().replace(/^(?:gpt-?)?(?:6(?![\d.]|\s*sol)|5\.[3456](?:\s*sol)?)/i, "").trim();
+        return (text || "").trim().replace(/^(?:gpt-?)?(?:(?:[6-9]|\d{2,})(?:\.\d+)?(?!\s*(?:sol|astra|luna|terra))|5\.[3456](?:\s*sol)?)/i, "").trim();
       },
       // 2026-09-28：新版去掉 __composer-pill，改用专属 data 属性；旧版选择子保留兜底。
       // 不按档位文本定位，菜单展开时按钮显示的是控件名。
@@ -109,8 +114,9 @@
       },
       // 模型 radio 与滑块同时常驻菜单（Advanced 视图不必展开也在 DOM，真机 2026-08-31）：先直接找，
       // 找不到再点 aria-label="Select model" 入口展开一次。已选中就不点——点了会连带把菜单收掉。
-      // GPT-6 已上线 ChatGPT；旧账号尚未灰度时保留已知的 GPT-5.6 Sol。
-      _MODELS: [{ model: "GPT-6", aliases: ["GPT-6", "6"] },
+      // 优先选择 Latest（版本无关）；旧布局保留 GPT-6 / 6 及 GPT-5.6 Sol。
+      _MODELS: [{ model: "Latest", aliases: ["Latest", "最新"] },
+        { model: "GPT-6", aliases: ["GPT-6", "6"] },
         { model: "GPT-5.6 Sol", aliases: ["GPT-5.6 Sol"] }],
       _modelItems: function () {
         const root = this._root();
@@ -143,7 +149,7 @@
       _modelInfo: function (node) {
         const r = node.getBoundingClientRect();
         const style = typeof getComputedStyle === "function" ? getComputedStyle(node) : null;
-        return { text: node.innerText != null ? node.innerText : node.textContent,
+        return { text: modelTitle(node),
           visible: r.width > 0 && r.height > 0 && !node.hidden && node.isConnected !== false &&
             !node.closest?.('[aria-hidden="true"],[data-active="false"]') &&
             (!style || !/hidden|collapse/.test(style.visibility) && style.display !== "none"),
@@ -186,7 +192,7 @@
         const lines = (a.innerText != null ? a.innerText : a.textContent || "").trim().split(/\n/).map(line => line.trim());
         const raw = (this._OPEN_PILL.test(lines[0]) ? lines.slice(1) : lines).join(" ").trim();
         if (!raw || this._OPEN_PILL.test(raw)) return null; // 菜单开着：pill 是控件名，非终态
-        if (/^(?:gpt-?)?6[\d.]|^(?:gpt-?)?6\s+(?:sol|astra|luna|terra)/i.test(raw)) return null;
+        if (/^(?:gpt-?)?\d+(?:\.\d+)?\s+(?:sol|astra|luna|terra)\b/i.test(raw) && !/^(?:gpt-?)?5\.6\s*sol\b/i.test(raw)) return null;
         const t = this._tier(raw);
         if (/instant|medium|极速|即时|均衡|中/i.test(t)) return "fast"; // Instant/Medium
         if (/(?:gpt-?)?5\.[345](?!\d)|\bo3\b/i.test(raw)) return null; // 旧模型高档不能冒充 5.6 think
@@ -203,7 +209,8 @@
         if (observed !== mode) return observed ? { outcome: "unconfirmed", observed } : { outcome: "unconfirmed" };
         const match = this._selectedModel();
         // 粗档位不能证明滑块端点；菜单关着读不到模型时仅确认模式，不缓存先前读数。
-        return level && match ? { outcome: match.model === this._MODELS[0].model ? "preferred" : "alternative",
+        const preferred = match && (match.model === "Latest" || match.model === "GPT-6");
+        return level && match ? { outcome: preferred ? "preferred" : "alternative",
           observed, model: match.model } : { outcome: "mode_only", observed };
       },
       // 2026-09 新版用语义 data 属性；限定 assistant 区块，排除用户气泡和思考段。

@@ -82,37 +82,74 @@
         }
         if (!this._modelItems().length) { escMenus(); throw new Error("元宝: 模型子菜单未展开"); }
       },
-      _selectModel: async function (names, deadline) {
+      _pickNativeModel: function (items, opts = {}) {
+        const P = S.presetDom, policy = S.tierPolicy;
+        const list = items.filter(el => !P || P.visible(el)).map(el => ({
+          el,
+          label: P ? P.firstText(el) : (el.textContent || "").trim(),
+          available: !P || P.enabled(el),
+        })).filter(item => !opts.excludeName || item.label.toLowerCase() !== opts.excludeName.toLowerCase());
+        if (policy) {
+          return policy.pickNativeFlagship(list, {
+            familyRe: /^Hy\d/i, versionRe: /^Hy(\d+)(?:\.(\d+))?/i,
+            excludeRe: /deepseek|深度思考/i, excludeLite: true, excludePreview: true,
+            allowPreviewFallback: opts.allowPreview !== false,
+          });
+        }
+        let pool = list.filter(x => x.available && /^Hy\d/i.test(x.label) && !/\b(?:flash|lite|mini)\b/i.test(x.label));
+        if (opts.allowPreview === false) pool = pool.filter(x => !/\bpreview\b/i.test(x.label));
+        if (!pool.length) return null;
+        const ver = s => { const m = /^Hy(\d+)(?:\.(\d+))?/i.exec(s); return m ? [+m[1], +(m[2] || 0)] : [0, 0]; };
+        pool.sort((x, y) => { const a = ver(x.label), b = ver(y.label); return b[0] - a[0] || b[1] - a[1]; });
+        const best = ver(pool[0].label);
+        let top = pool.filter(x => { const v = ver(x.label); return v[0] === best[0] && v[1] === best[1]; });
+        if (top.length > 1) { const stable = top.filter(x => !/\bpreview\b/i.test(x.label)); if (stable.length) top = stable; }
+        return top.length === 1 ? top[0] : null;
+      },
+      _selectNativeModel: async function (deadline, opts = {}) {
         try {
           checkDeadline(deadline);
           const b = this._modeBtn();
           if (!b) throw new Error("元宝: 模式按钮未找到");
           await this._openModes(b, deadline);
           const current = () => this._model().toLowerCase();
-          if (current() === names[0].toLowerCase()) return;
+          // 若当前已是原生非预览且无需排除当前模型，且不强制确认版本升级时可直接核对子菜单。
           await this._openModels(b, deadline);
-          const P = S.presetDom, items = this._modelItems().filter(P.visible);
-          for (const name of names) {
-            const target = name.toLowerCase();
-            // 标题、New 徽标和用途说明在不同文本节点。只有完整标题可以证明模型。
-            const matches = items.filter(el => P.firstText(el).toLowerCase() === target);
-            if (!matches.length) continue;
-            if (matches.length !== 1 || !P.enabled(matches[0])) throw new Error("元宝: 模型不可用或选项歧义");
-            if (current() === target) return;
-            tierAction(deadline, () => matches[0].click()); await sleep(300, deadline);
-            await this._openModes(b, deadline);
-            if (!await waitFor(() => current() === target, 2000, 120, deadline)) throw new Error("元宝: 目标模型未生效");
-            return;
-          }
-          throw new Error("元宝: 目标模型未找到");
+          const picked = this._pickNativeModel(this._modelItems(), opts);
+          if (!picked) throw new Error("元宝: 目标模型未找到");
+          const target = picked.label.toLowerCase();
+          if (current() === target) return picked.label;
+          tierAction(deadline, () => picked.el.click()); await sleep(300, deadline);
+          await this._openModes(b, deadline);
+          if (!await waitFor(() => current() === target, 2000, 120, deadline)) throw new Error("元宝: 目标模型未生效");
+          return picked.label;
         } finally { escMenus(); }
       },
       _set: async function (on, deadline) {
         try {
           checkDeadline(deadline);
           if (this._modeBtn()) {
-            await this._selectModel(on ? ["Hy4", "Hy4 preview"] : ["Hy3"], deadline);
-            await this._selectMode(on ? /^(Expert|专家)/i : /^(Instant|即时|快速)/i, deadline);
+            const b = this._modeBtn();
+            if (on) {
+              await this._selectNativeModel(deadline);
+              await this._selectMode(/^(Expert|专家)/i, deadline);
+              return;
+            }
+            // fast：优先留在原生旗舰（如 Hy4 + Instant）；若当前/旗舰为不支持 Instant 的 preview 模型，再降级至次高原生模型（如 Hy3）。
+            await this._openModes(b, deadline);
+            const instantRe = /^(Instant|即时|快速)/i;
+            const currentName = this._model();
+            const isNativeStable = /^Hy\d/i.test(currentName) && !/\b(?:preview|flash|lite)\b/i.test(currentName);
+            const hasInstant = () => this._modeItems().some(el => instantRe.test((el.textContent || "").trim()));
+            if (isNativeStable && instantRe.test(this._mode())) { escMenus(); return; }
+            if (!isNativeStable || !hasInstant()) {
+              const chosen = await this._selectNativeModel(deadline, { allowPreview: false });
+              await this._openModes(b, deadline);
+              if (!hasInstant()) {
+                await this._selectNativeModel(deadline, { allowPreview: false, excludeName: chosen });
+              }
+            }
+            await this._selectMode(instantRe, deadline);
             return;
           }
           const t = this._toggle();

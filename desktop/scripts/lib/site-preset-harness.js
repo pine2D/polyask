@@ -12,7 +12,7 @@ function page(host, html, files = []) {
   w.HTMLElement.prototype.getClientRects = function () { return this.getBoundingClientRect().height ? [this.getBoundingClientRect()] : []; };
   w.t = key => key;
   const load = file => { try { w.eval(source(`${file}.js`)); } catch (e) { if (e.code !== 'ENOENT') throw e; } };
-  ['core', 'tier', 'selection-match', 'preset-common', 'preset-dom', ...files, 'preset-command'].forEach(load);
+  ['core', 'tier', 'selection-match', 'preset-common', 'preset-dom', 'tier-policy', ...files, 'preset-command'].forEach(load);
   const S = w.__AMS; S.generationProbe = () => 'idle';
   return { dom, d, w, S, a: S.pickAdapter(), load,
     command: action => new Promise(resolve => w.__AMS.handleCommand({ source: 'AMS', cmd: 'tierPreset', action, deadline: Date.now() + 10000 }, resolve)),
