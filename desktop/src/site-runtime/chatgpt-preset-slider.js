@@ -22,10 +22,10 @@
     if (v.now !== target) S.presetFail();
   }
 
-  // 原位读标硬门禁（B2）：仅当 view toggle 给出非通用模型/档名（如 "6.2 Instant"），且 Power 的
-  // aria-describedby 同步报告 "<label>, <now+1> of <total>." 时才采用，防 6 格 Default 或描述滞后误读。
+  // 原位读标硬门禁（B2）：仅非 6 格 Default 菜单、view toggle 给出非通用档名且 Power 的
+  // aria-describedby 同步报告当前步位（兼容英文 "X, 4 of 5. Use..." 与中文 "X，第 4 项，共 5 项。..."）时采用。
   function inPlaceLabel(adapter, root, expected) {
-    if (!root) return null;
+    if (!root || S.chatGptDefault?.hasPresets?.(adapter)) return null;
     const toggle = root.querySelector('[data-model-picker-view-toggle="true"]');
     const toggleText = P.text(toggle);
     if (!toggle || !P.visible(toggle) || !toggleText || GENERIC_TOGGLE.test(toggleText)) return null;
@@ -34,10 +34,11 @@
     const v = value(adapter);
     if (expected !== undefined && v.now !== expected) return null;
     const desc = adapter._describe ? adapter._describe(power) : '';
-    const m = /^(.+?)[,，]\s*(\d+)\s*(?:of|\/|共)\s*(\d+)\.?\s*$/i.exec(desc.trim());
+    const m = /^(.+?)[,，]\s*(?:第\s*)?(\d+)\s*(?:of|\/|(?:项|項|格)?\s*[,，]?\s*共)\s*(\d+)(?:\s*[项項格])?(?:\s*[.。]\s*.*)?$/i.exec(desc.trim());
     if (!m) return null;
     const label = m[1].trim(), step = Number(m[2]), total = Number(m[3]);
     if (step !== v.now - v.min + 1 || total !== v.max - v.min + 1) return null;
+    if (toggleText !== label && !toggleText.endsWith(' ' + label)) return null;
     return S.presetName(label, 24) ? label : null;
   }
 

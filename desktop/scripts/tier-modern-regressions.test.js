@@ -7,11 +7,11 @@ function chatgptLatest(options = {}) {
   const f = page('chatgpt.com', '<button id="trigger" aria-haspopup="menu" data-composer-navigation-target="reasoning" data-selected-reasoning-effort="medium">6.2 Medium</button>',
     ['adapters-chatgpt', 'chatgpt-default', 'chatgpt-preset-slider', 'chatgpt-presets']);
   const trigger = f.d.getElementById('trigger');
-  const modelOrder = ['Latest', '6', 'GPT-5.6 Sol'];
+  const modelOrder = options.models || ['Latest', '6', 'GPT-5.6'];
   const ticks = {
     Latest: ['6.2 Instant', '6.2 Medium', '6.2 High', '6.2 Extra High', '6 Pro'],
     '6': ['6 Instant', '6 Medium', '6 High', '6 Extra High', '6 Pro'],
-    'GPT-5.6 Sol': ['5.6 Instant', '5.6 Medium', '5.6 High', '5.6 Extra High', '5.6 Pro'],
+    'GPT-5.6': ['5.6 Instant', '5.6 Medium', '5.6 High', '5.6 Extra High', '5.6 Pro'],
   };
   const efforts = ['none', 'medium', 'high', 'max', 'medium'];
   const state = { open: false, view: 'simple', model: options.model || 'Latest', index: options.index ?? 1, opens: 0, visitedIndices: [] };
@@ -20,27 +20,31 @@ function chatgptLatest(options = {}) {
     trigger.setAttribute('aria-expanded', String(state.open));
     trigger.setAttribute('data-selected-reasoning-effort', efforts[state.index]);
     const label = ticks[state.model][state.index];
-    trigger.textContent = state.open ? 'Thinking effort' : label;
+    trigger.textContent = state.open ? (options.zh ? '思考强度' : 'Thinking effort') : label;
     if (!state.open) { trigger.removeAttribute('aria-controls'); return; }
     trigger.setAttribute('aria-controls', 'picker');
     const root = f.d.createElement('div'); root.id = 'picker'; root.setAttribute('role', 'menu'); root.setAttribute('aria-labelledby', 'trigger');
+    const toggleLabel = state.index === 4 ? `6 ${label}` : label;
+    const descText = options.zh
+      ? `${label}，第 ${state.index + 1} 项，共 5 项。 使用左右方向键调整强度`
+      : `${label}, ${state.index + 1} of 5. Use Left and Right arrow keys to adjust power`;
     root.innerHTML = `<div data-model-picker-view="${state.view}">
       <div data-pane="simple" data-active="${state.view === 'simple'}" aria-hidden="${state.view !== 'simple'}">
-        <div role="menuitem" aria-label="Select model" data-model-picker-view-toggle="true" tabindex="0">${label}</div>
-        <span id="power-desc">${label}, ${state.index + 1} of 5.</span>
-        <div role="menuitem" aria-label="Power" data-reasoning-slider="true" aria-describedby="power-desc" data-max-power-selection="${state.index === 4}" tabindex="0">
+        <div role="menuitem" aria-label="${options.zh ? '选择模型' : 'Select model'}" data-model-picker-view-toggle="true" tabindex="0">${toggleLabel}</div>
+        <span id="power-desc">${descText}</span>
+        <div role="menuitem" aria-label="${options.zh ? '强度' : 'Power'}" data-reasoning-slider="true" aria-describedby="power-desc" data-max-power-selection="${state.index === 4}" tabindex="0">
           <div data-model-picker-power-slider=""><span role="slider" aria-valuemin="0" aria-valuemax="4" aria-valuenow="${state.index}"></span></div>
         </div>
       </div>
       <div data-pane="models" data-active="${state.view === 'models'}" aria-hidden="${state.view !== 'models'}">
-        ${modelOrder.map(m => `<div role="menuitemradio" aria-checked="${m === state.model}"><div data-menu-row-content="true"><span class="truncate">${m}</span>${m === 'GPT-5.6 Sol' ? '<span>Leaving on December 23</span>' : ''}</div></div>`).join('')}
+        ${modelOrder.map(m => `<div role="menuitemradio" aria-checked="${m === state.model}"><div data-menu-row-content="true"><span class="truncate">${m}</span>${m === 'GPT-5.6' ? `<span>${options.zh ? '将于 12月23日 下线' : 'Leaving on December 23'}</span>` : ''}</div></div>`).join('')}
       </div></div>`;
     f.d.body.append(root);
     root.querySelector('[data-model-picker-view-toggle]').onclick = () => { state.view = 'models'; render(); };
     for (const r of root.querySelectorAll('[role="menuitemradio"]')) r.onclick = () => {
       state.model = r.querySelector('.truncate').textContent; state.view = 'simple'; state.open = false; render();
     };
-    root.querySelector('[aria-label="Power"]').addEventListener('keydown', e => {
+    root.querySelector('[data-reasoning-slider="true"]').addEventListener('keydown', e => {
       if (e.key === 'ArrowRight') state.index = Math.min(4, state.index + 1);
       if (e.key === 'ArrowLeft') state.index = Math.max(0, state.index - 1);
       state.visitedIndices.push(state.index);
@@ -53,30 +57,32 @@ function chatgptLatest(options = {}) {
   return { ...f, state, ticks };
 }
 
-test('ChatGPT 5-step Latest ignores deprecation subtitle, reads slider in-place, and keeps stale non-Pro presets off 6 Pro', async () => {
-  const f = chatgptLatest(); try {
-    assert.equal(f.a.state(), 'fast');
-    await f.a.think(Date.now() + 10000);
-    assert.equal(f.state.model, 'Latest'); assert.equal(f.state.index, 4); assert.equal(f.a.state(), 'think');
-    await f.a.fast(Date.now() + 10000);
-    assert.equal(f.state.index, 0); assert.equal(f.a.state(), 'fast');
-    // Options enumeration uses in-place reading without opening/closing per tick
-    f.state.index = 1; f.state.opens = 0;
-    const opt = plain(await f.command({ kind: 'options' }));
-    assert.equal(opt.ok, true);
-    assert.deepEqual(opt.catalog.models, ['Latest', '6', 'GPT-5.6 Sol']);
-    assert.deepEqual(opt.catalog.efforts, ['6.2 Instant', '6.2 Medium', '6.2 High', '6.2 Extra High', '6 Pro']);
-    assert.ok(f.state.opens <= 9, `in-place traversal should avoid 15+ menu opens, got ${f.state.opens}`);
-    // B1: stale non-Pro preset NEVER visits index 4 (6 Pro) and restores index 1 (6.2 Medium)
-    f.state.visitedIndices.length = 0;
-    const stale = plain(await f.S.resolveTier('fast', Date.now() + 10000, undefined, { model: 'Latest', effort: 'retired' }, true));
-    assert.equal(stale.outcome, 'unconfirmed');
-    assert.equal(f.state.visitedIndices.includes(4), false, 'stale non-Pro preset must never step onto 6 Pro');
-    assert.equal(f.state.index, 1); assert.equal(f.state.open, false);
-    // Explicit 6 Pro preset is allowed and verified
-    const pro = plain(await f.S.resolveTier('think', Date.now() + 10000, undefined, { model: 'Latest', effort: '6 Pro' }, true));
-    assert.equal(pro.outcome, 'preferred'); assert.equal(pro.model, 'Latest · 6 Pro'); assert.equal(f.state.index, 4);
-  } finally { f.close(); }
+test('ChatGPT 5-step Latest (EN + zh-CN, GPT-5.6 without Sol) reads in-place with trailing help text and keeps stale presets off 6 Pro', async () => {
+  for (const zh of [false, true]) {
+    const f = chatgptLatest({ zh }); try {
+      assert.equal(f.a.state(), 'fast');
+      await f.a.think(Date.now() + 10000);
+      assert.equal(f.state.model, 'Latest'); assert.equal(f.state.index, 4); assert.equal(f.a.state(), 'think');
+      await f.a.fast(Date.now() + 10000);
+      assert.equal(f.state.index, 0); assert.equal(f.a.state(), 'fast');
+      f.state.index = 1; f.state.opens = 0;
+      const opt = plain(await f.command({ kind: 'options' }));
+      assert.equal(opt.ok, true);
+      assert.deepEqual(opt.catalog.models, ['Latest', '6', 'GPT-5.6']);
+      assert.deepEqual(opt.catalog.efforts, ['6.2 Instant', '6.2 Medium', '6.2 High', '6.2 Extra High', '6 Pro']);
+      assert.ok(f.state.opens <= 9, `in-place traversal should avoid 15+ menu opens, got ${f.state.opens}`);
+      await f.a._openRoot(Date.now() + 3000);
+      assert.equal(f.S.presetSlider.inPlaceLabel(f.a, f.a._root(), f.state.index), '6.2 Medium');
+      f.S.escMenus();
+      f.state.visitedIndices.length = 0;
+      const stale = plain(await f.S.resolveTier('fast', Date.now() + 10000, undefined, { model: 'Latest', effort: 'retired' }, true));
+      assert.equal(stale.outcome, 'unconfirmed');
+      assert.equal(f.state.visitedIndices.includes(4), false, 'stale non-Pro preset must never step onto 6 Pro');
+      assert.equal(f.state.index, 1); assert.equal(f.state.open, false);
+      const pro = plain(await f.S.resolveTier('think', Date.now() + 10000, undefined, { model: 'Latest', effort: '6 Pro' }, true));
+      assert.equal(pro.outcome, 'preferred'); assert.equal(pro.model, 'Latest · 6 Pro'); assert.equal(f.state.index, 4);
+    } finally { f.close(); }
+  }
 });
 
 // 2. 千问 2026-12 裸 aria-pressed「思考研究」开关

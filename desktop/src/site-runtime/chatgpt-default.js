@@ -7,13 +7,16 @@
   const normalize = value => String(value || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
     .replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, "").toLowerCase();
   const targets = {
-    fast: { index: 1, effort: "Light", models: ["GPT-6.2 Sol", "GPT-6.1 Sol"] },
-    think: { index: 5, effort: "Extra High", models: ["GPT-6.2 Astra", "GPT-6 Astra"] },
+    fast: { index: 1, efforts: ["Light", "轻度", "輕度"], models: ["GPT-6.2 Sol", "GPT-6.1 Sol"] },
+    think: { index: 5, efforts: ["Extra High", "极高", "極高"], models: ["GPT-6.2 Astra", "GPT-6 Astra"] },
   };
   const jointLabel = value => normalize(value).replace(/^gpt-?/, "");
-  const defaults = [{ model: "Default", aliases: ["Default", "Default Recommended set of models"] }];
-  const expanded = /^(?:default(?:recommendedsetofmodels)?|gpt-6(?:\.1)?(?:sol|terra|astra|luna)|gpt-6\.2(?:sol|astra))$/;
-  const legacy = /^(?:gpt-?6(?:\.\d+)?|6(?:\.\d+)?|gpt-5\.6sol|gpt-5\.[345]|latest|最新)$/;
+  const defaults = [{
+    model: "Default",
+    aliases: ["Default", "Default Recommended set of models", "默认", "默认 推荐模型集", "預設", "預設 推薦模型集", "默認", "默認 推薦模型集"],
+  }];
+  const expanded = /^(?:default(?:recommendedsetofmodels)?|默认(?:推荐模型集)?|預設(?:推薦模型集)?|默認(?:推薦模型集)?|gpt-?6(?:\.\d+)?(?:sol|terra|astra|luna))$/;
+  const legacy = /^(?:gpt-?6(?:\.\d+)?|6(?:\.\d+)?|gpt-?5\.6(?:sol)?|gpt-?5\.[345]|latest|最新)$/;
   function radioTitle(node) {
     const title = node?.querySelector?.('[data-menu-row-content] span.truncate, span');
     if (title?.textContent?.trim()) return title.textContent;
@@ -43,12 +46,12 @@
       }
       text = parts.join(" ");
     }
-    return (text || "").replace(/\s+/g, " ").trim().replace(/^(?:Thinking effort|Select model|思考强度|选择模型)(?: |$)/i, "");
+    return (text || "").replace(/\s+/g, " ").trim().replace(/^(?:Thinking effort|Select model|思考强度|思考力度|选择模型|選擇模型)(?: |$)/i, "");
   }
   function current(adapter) {
     const label = jointLabel(closedLabel(adapter));
-    for (const [observed, { models, effort }] of Object.entries(targets)) {
-      const model = models.find(name => jointLabel(name + effort) === label);
+    for (const [observed, { models, efforts }] of Object.entries(targets)) {
+      const model = models.find(name => efforts.some(effort => jointLabel(name + effort) === label));
       if (model) return { observed, model };
     }
     return /^6(?:\.\d+)?(?:sol|terra|astra|luna)/.test(label) ? { observed: null } : null;

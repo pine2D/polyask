@@ -213,6 +213,22 @@ test("the same component hooks still support the known old two-model menu", asyn
   } finally { c.close(); }
 });
 
+test("Work Default in Chinese UI (默认 / 轻度 / 极高) switches and confirms fast and think", async () => {
+  const WORK_ZH = ["GPT-6 Luna 高", "GPT-6.2 Sol 轻度", "GPT-6.2 Sol 中",
+    "GPT-6.2 Astra 轻度", "GPT-6.2 Astra 中", "GPT-6.2 Astra 极高"];
+  const c = defaultCase({ labels: ["默认", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-5.6 Sol"],
+    selected: "默认", presets: WORK_ZH, index: 1 });
+  try {
+    assert.equal(c.adapter.state(), "fast");
+    const think = await c.S.resolveTier("think", 11000);
+    assert.equal(think.outcome, "preferred"); assert.equal(think.model, "GPT-6.2 Astra");
+    assert.equal(c.state.index, 5); assert.equal(c.adapter.state(), "think");
+    const fast = await c.S.resolveTier("fast", 11000);
+    assert.equal(fast.outcome, "preferred"); assert.equal(fast.model, "GPT-6.2 Sol");
+    assert.equal(c.state.index, 1); assert.equal(c.adapter.state(), "fast");
+  } finally { c.close(); }
+});
+
 test("control titles and hidden measurements cannot turn Luna High into a preset", () => {
   const c = defaultCase({ label: "Select model GPT-6 Luna High" });
   try {

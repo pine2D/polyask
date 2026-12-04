@@ -29,7 +29,8 @@
   async function models(deadline, url) {
     const home = await open(deadline, url); if (items().length) return items();
     const entries = [...home.querySelectorAll('[role="menuitem"]')].filter(P.visible).filter(P.enabled)
-      .filter(el => /^(Select model|选择模型|選擇模型)$/i.test(el.getAttribute('aria-label') || ''));
+      .filter(el => el.getAttribute('data-model-picker-view-toggle') === 'true' ||
+        /^(Select model|选择模型|選擇模型)$/i.test(el.getAttribute('aria-label') || ''));
     if (entries.length !== 1) S.presetFail(); P.click(entries[0], deadline, url);
     return P.wait(() => items().length ? items() : null, deadline, url);
   }

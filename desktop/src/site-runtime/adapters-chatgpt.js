@@ -22,7 +22,7 @@
       // 模型 radio（GPT-5.6 Sol / GPT-5.5）与滑块同时常驻。关闭时 pill 显示当前档名（如 Pro），
       // 打开时显示控件名 Thinking effort。中文界面档位词仍为候选、待真机验证。
       // 菜单开着时 pill 文本变控件名「Thinking effort」（真机 2026-08-31）——不是档位，state() 判非终态
-      _OPEN_PILL: /^(thinking effort|思考(强度|力度)?)$/i,
+      _OPEN_PILL: /^(thinking effort|select model|思考(强度|力度)?|选择模型|選擇模型)$/i,
       // 旧模型/Latest 会把版本前缀并进 pill（实测如 6.2 Extra High / 6 Pro / 5.5Pro / 5.5Instant），先剥掉再判档。
       _tier: function (text) {
         return (text || "").trim().replace(/^(?:gpt-?)?(?:(?:[6-9]|\d{2,})(?:\.\d+)?(?!\s*(?:sol|astra|luna|terra))|5\.[3456](?:\s*sol)?)/i, "").trim();
@@ -79,7 +79,7 @@
           if (raw.every(value => value != null && value.trim() !== "") &&
               [now, min, max].every(Number.isFinite) && max > min && now >= min && now <= max) return { now, min, max };
         }
-        const m = /(\d+)\s*(?:of|\/|共)\s*(\d+)/i.exec(this._describe(p));
+        const m = /(?:第\s*)?(\d+)\s*(?:of|\/|(?:项|項|格)?\s*[,，]?\s*共)\s*(\d+)/i.exec(this._describe(p));
         return m && +m[2] > 1 && +m[1] >= 1 && +m[1] <= +m[2]
           ? { now: +m[1] - 1, min: 0, max: +m[2] - 1 } : null;
       },
@@ -117,7 +117,7 @@
       // 优先选择 Latest（版本无关）；旧布局保留 GPT-6 / 6 及 GPT-5.6 Sol。
       _MODELS: [{ model: "Latest", aliases: ["Latest", "最新"] },
         { model: "GPT-6", aliases: ["GPT-6", "6"] },
-        { model: "GPT-5.6 Sol", aliases: ["GPT-5.6 Sol"] }],
+        { model: "GPT-5.6 Sol", aliases: ["GPT-5.6 Sol", "GPT-5.6"] }],
       _modelItems: function () {
         const root = this._root();
         return root ? [...root.querySelectorAll('[role="menuitemradio"]')] : [];
@@ -129,7 +129,10 @@
         if (items().length) return items();
         const entries = [...(root()?.querySelectorAll('[role="menuitem"]') || [])].filter(node => {
           const info = this._modelInfo(node);
-          return info.visible && !info.disabled && /^(select model|选择模型)$/i.test(node.getAttribute("aria-label") || "");
+          return info.visible && !info.disabled && (
+            node.getAttribute("data-model-picker-view-toggle") === "true" ||
+            /^(select model|选择模型|選擇模型)$/i.test(node.getAttribute("aria-label") || "")
+          );
         });
         if (entries.length !== 1) throw new Error("ChatGPT: 未找到模型");
         tierAction(deadline, () => entries[0].click());
@@ -194,9 +197,9 @@
         if (!raw || this._OPEN_PILL.test(raw)) return null; // 菜单开着：pill 是控件名，非终态
         if (/^(?:gpt-?)?\d+(?:\.\d+)?\s+(?:sol|astra|luna|terra)\b/i.test(raw) && !/^(?:gpt-?)?5\.6\s*sol\b/i.test(raw)) return null;
         const t = this._tier(raw);
-        if (/instant|medium|极速|即时|均衡|中/i.test(t)) return "fast"; // Instant/Medium
+        if (/instant|medium|light|极速|即时|轻度|輕度|均衡|中/i.test(t)) return "fast"; // Instant/Medium
         if (/(?:gpt-?)?5\.[345](?!\d)|\bo3\b/i.test(raw)) return null; // 旧模型高档不能冒充 5.6 think
-        if (/high|pro|高/i.test(t)) return "think";             // High/Extra High/Pro（含旧 Standard/Extended）
+        if (/high|pro|极高|極高|超高|高/i.test(t)) return "think";             // High/Extra High/Pro（含旧 Standard/Extended）
         return null;
       },
       selection: function (mode) {

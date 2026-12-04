@@ -6,7 +6,7 @@
 
   const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
   const DASHES = /[\u2010-\u2015\u2212]/g;
-  const DEPRECATED_RE = /\b(?:leaving\s+on|retiring|deprecat(?:ed|ing)?)\b|即将下线|即将停用/i;
+  const DEPRECATED_RE = /\b(?:leaving\s+on|retiring|deprecat(?:ed|ing)?)\b|即将下线|即將下線|即将停用|即將停用|将于.*下线|將於.*下線/i;
   const LOCKED_RE = /\b(?:locked|usage\s+limit\s+reached|upgrade\s+to|pro\s+only)\b|已达上限|升级解锁|暂不可用/i;
   const PREVIEW_RE = /\b(?:preview|beta|alpha|exp(?:erimental)?)\b|预览|内测|测试版/i;
   const LITE_RE = /\b(?:lite|mini|nano|instant|turbo|flash)\b|轻量|极速/i;
