@@ -8,6 +8,10 @@
 
 ## [未发布]
 
+## [1.38.0] - 2026-12-04
+
+本版在 Linux/WSL 完成 2,861 项应用/UI 测试、636 项运行时测试、四项核心原生检查、离线九站冒烟及中文登录态八站只读切档复验，在真机 Windows 11（150% DPI）完成打包版双态冒烟、实网与受控 A/B 命中检测及 Mermaid/PDF 渲染验收，并在 Windows 隔离试玩版核对 ChatGPT/Kimi 侧栏与中英文 ChatGPT 切档。本轮未在 Windows 实机运行正式安装版或便携版，也未实机安装 Linux DEB 或两种架构的 macOS 包；读屏、真实站点发送与上传、Drive 双设备同步沿用此前的验收记录。[验收记录](https://github.com/pine2D/polyask/blob/v1.38.0/docs/acceptance.md#2026-12-04-八站档位更新与-electron-44121-验收)
+
 ### 新增
 
 - 站点卡片标题栏新增按需「校准档位」入口：仅在手动切换或群发出现未确认档位时显示（包括窄卡片），点击直达设置页对应站点的预设项；重新切档成功、保存或恢复默认预设、页面重载或新一轮群发后自动收起。
@@ -17,13 +21,17 @@
 
 ### 改进
 
-- 全面更新除 Claude 外八个 AI 站点的档位识别与版本无关匹配：ChatGPT 适配 Chat 5 格 Latest（思考档切至 6 Pro、快速档 6.2 Instant，兼容 GPT-5.6 菜单项）与 Work 中英文界面（Default/默认、轻度/极高）并支持滑块原位读标，避免陈旧自定义预设误踏 6 Pro；Gemini 按用途语义切换（快速档 Deeper analysis + Low，思考档 Code & complex work + High），网页改名导致旧预设失效时明确提示校准而不再静默替换；Kimi 支持新版本旗舰 Pro + Max/Standard，手动切换允许单次模型跳转、群发中保持原会话不跳离；元宝快速档优先留在支持即时的最新版 Hy4；智谱与千问分别适配新版思考弹层与开关；豆包恢复不展开菜单直接读取闭合态档位。
-- 精简应用首屏脚本：移除生产构建中内嵌的样式映射数据，并将 Mermaid 图表引擎改为查看流程图时再按需加载，减轻启动时的主界面加载负担。
+- 全面更新 ChatGPT 与 Gemini 的版本无关切档匹配：ChatGPT 适配 Chat 5 格 Latest（思考档切至 6 Pro、快速档 6.2 Instant，兼容 GPT-5.6 菜单项）与 Work 中英文界面（Default/默认、轻度/极高）并支持滑块原位读标，避免陈旧自定义预设误踏 6 Pro；Gemini 按用途语义切换（快速档 Deeper analysis + Low，思考档 Code & complex work + High），网页改名导致旧预设失效时明确提示校准而不再静默替换。
+- 更新国内站点新版模型菜单适配：Kimi 支持新版本旗舰 Pro + Max/Standard，手动切换允许单次模型跳转、群发中保持原会话不跳离；元宝快速档优先留在支持即时的最新版 Hy4；智谱与千问分别适配新版思考弹层与开关；豆包恢复不展开菜单直接读取闭合态档位。
+- 精简应用首屏脚本：移除生产构建中内嵌的样式映射数据，将 Mermaid 图表引擎改为查看流程图时按需加载，并跳过相同参数的菜单重复重建，减轻主界面启动负担。
 
 ### 修复
 
 - 修复部分站点自带的顶部窗口拖拽区干扰点击和悬停的问题：ChatGPT 侧栏收起后移向右上角固定按钮不再提前关闭，Kimi 等站点顶部侧栏收起按钮在 Windows 下恢复正常点击。
-- 升级 Electron 运行时至 44.12.1（含 Chromium/V8/Skia 上游回移植、代理与多视图窗口修复及 Node.js 24.23.0），升级 Mermaid 至 12.4.1 并将间接依赖 DOMPurify 固定至 3.5.0 以修复 `GHSA-hrxw-jjj6-2g2j` 与 `GHSA-qm7q-q8h9-jg8q`。
+
+### 安全
+
+- 升级随包分发的 Electron 运行时至 44.12.1（含 Chromium/V8/Skia 上游回移植、代理与多视图窗口修复及 Node.js 24.23.0），并将 Mermaid 升级至 12.4.1、传递依赖 DOMPurify 固定至 3.5.0，修复 [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j) 与 [GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q)。
 
 ## [1.37.2] - 2026-11-25
 
@@ -1861,7 +1869,8 @@ Windows 隔离试玩版已在 150% 缩放下验证长草稿滚动。正式安装
 - 新增 Alt+A 快捷键打开群发控制台
 - 新增发送后自动置顶全部窗口（popup 可关闭）
 
-[未发布]: https://github.com/pine2D/polyask/compare/v1.37.2...HEAD
+[未发布]: https://github.com/pine2D/polyask/compare/v1.38.0...HEAD
+[1.38.0]: https://github.com/pine2D/polyask/compare/v1.37.2...v1.38.0
 [1.37.2]: https://github.com/pine2D/polyask/compare/v1.37.1...v1.37.2
 [1.37.1]: https://github.com/pine2D/polyask/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/pine2D/polyask/compare/v1.36.0...v1.37.0

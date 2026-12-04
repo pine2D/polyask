@@ -4,6 +4,21 @@
 
 **注意**：现行验证规范、日常离线/原生门禁命令、界面验收三关、真机只读纪律及尚未闭合的真机清单，一律以 `docs/verify.md` 为准；后续日常改动不要再往 `docs/verify.md` 追加日期流水账。
 
+## 2026-12-04 八站档位更新与 Electron 44.12.1 验收
+
+本轮涵盖 v1.38.0 发布前全部改动：首屏包体精简与菜单重建去重（`d51a626`、`d4543ab`）、首次启动按需选站与批量关闭未参与页面（`97fb4b6`、`102b358`）、非 Claude 八站版本无关档位策略与校准入口/九站概览条（`0ba7a84`、`d34632e`、`e974630`、`448519f`）、全站用户源 `SITE_NO_DRAG_CSS` 修复（`7604465`），以及 Electron `44.9.3 → 44.12.1`、Mermaid `12.0.0 → 12.4.1` 与 DOMPurify `3.5.0` 升级（`419b490`）。
+
+- **离线门禁与安全审计**：`bash scripts/verify.sh` 退出 0；完整 `cd desktop && npm test` 通过 2,861 项应用/UI 测试 + 636 项运行时测试（共 3,497 项，0 失败/跳过）；`npm audit --omit=dev` 报告 0 vulnerabilities（修复 `GHSA-hrxw-jjj6-2g2j` 与 `GHSA-qm7q-q8h9-jg8q`）；`node scripts/audit-runtime.mjs` 报告 0 漏洞公告。打包后 `main_window/index.js` 从 2,616,087 B 降至 1,469,121 B（-43.84%）。
+- **Linux/WSL Electron 44.12.1 原生与离线冒烟**：`xvfb-run -a npm run smoke -- --skip-package --offline` 通过（`fresh: shell=1, sites=0`；`existing: shell=1, sites=9, attached=9`）。4 GiB / 512 MiB cgroup 内四项核心原生专项全过：`electron-lifecycle.check.ts`（`cycles=2, sites=9, destroyed=18`）、`markdown-reading-interaction.check.ts`（三语 + Mermaid 12.4.1 + DOMPurify 3.5.0 + 960/640/420/480@2x）、`proxy-native.check.ts`（11 阶段全过）与 `report-export.check.ts`（`networkRequests=0, staticDiagrams=3, staticFormulas=6, destroyed=25, pages=[11,9,9]`）。
+- **Linux/WSL `zh-CN` 登录态只读巡检（Electron 44.12.1）**：全部 9 站视图实测 `dragCount=0, noDragCount=0`、外壳标题栏 `dragCount=4, noDragCount=10`；ChatGPT 普通 Chat（`6.2 Instant ↔ 6 Pro`，兼容 `GPT-5.6` 项，原位读标命中）与 Work 中文「默认」（`GPT-6.2 Sol 轻度 ↔ GPT-6.2 Astra 极高`）切档与恢复通过；`site-tour.mjs --check-menus` 在非 Claude 八站中 7 站直接全清，Kimi 菜单恢复完成（`ok(3m/3e), restored: true`，过渡期 1 秒后残留归 0）。全程零提问发送、零附件上传、18 项已保存预设未变。
+- **真机 Windows 11（150% DPI / 144 DPI）自动化验收与试玩版确认**：在隔离 `%TEMP%` 目录执行三套自动化测试（全程 27 秒，结束后临时目录清理确认 `tempExists=False`，归属进程全部退出，正式版与试玩版数据零触碰）：
+  - Suite A（打包版 `polyask-desktop.exe` 44.12.1 离线冒烟）：`fresh(ok=true, shell=1, sites=0)`、`existing(ok=true, shell=1, sites=9, attached=9, positiveBounds=9)`。
+  - Suite B（打包版实网加载 + Per-Monitor V2 Win32 `WM_NCHITTEST`）：外壳标题栏=`2 (HTCAPTION)`，可见 `claude` / `chatgpt` / `gemini` 顶栏各 5 点共 15/15 点均为 `1 (HTCLIENT)`。
+  - Suite C1（受控 A/B Win32 `WM_NCHITTEST`）：注入 `SITE_NO_DRAG_CSS` 前，前景模拟 ChatGPT drag 护城河=`2 (HTCAPTION)`、叠层背景 drag 下方 Kimi 按钮位=`1 (HTCLIENT)`（实证 44.12.1 `#55819` 消除跨视图背景穿透但前景站点自带 drag 仍须中和）；注入 `cssOrigin: "user"` 后护城河精确翻转为 `1 (HTCLIENT)`、外壳标题栏保持 `2 (HTCAPTION)`。
+  - Suite C2（Windows Electron 44.12.1 + `Chrome/152.0.7977.169` + `Node 24.23.0` + 生产 `report_render/preload.js`）：在生产自定义协议与严格 CSP 下，3 张 Mermaid 图（含中文 flowchart、中文 sequenceDiagram、XSS 载荷）全部出图（`1178×370`、`908×682`、`336×374` PNG），`xssFlag=false`、`externalRequests=0`；原生 `printToPDF` 输出 2 页有效 PDF（72,194 字节）。
+  - 用户另在 Windows 隔离试玩版人工确认 ChatGPT 折叠侧栏悬停固定、Kimi 顶栏侧栏收起按钮及 ChatGPT Chat / 中文 Work 切档均恢复正常。
+- **验收边界**：未在 Windows 实机运行正式安装版或便携 ZIP，未在 Linux `.deb` 与 macOS 实机安装；未执行读屏、真实站点提问发送/图片上传与 Google Drive 双设备同步。
+
 ## 2026-11-18 Gemini、元宝与千问的模型菜单
 
 在登录的 Linux/WSL 开发版读取 ChatGPT 以外八站的模型菜单。每站读完都恢复了原选择。重启最终代码后，用生产 `__AMS` 切换以下三站并重新打开网页菜单，逐项比对实际选择。
