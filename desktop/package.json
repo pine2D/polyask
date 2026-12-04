@@ -34,11 +34,12 @@
     "electron-squirrel-startup": "1.0.1",
     "katex": "0.18.9",
     "markdown-it": "15.0.3",
-    "mermaid": "12.0.0",
+    "mermaid": "12.4.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "overrides": {
+    "dompurify": "3.5.0",
     "lodash-es": "4.18.1",
     "katex": "0.18.9"
   },
@@ -56,7 +57,7 @@
     "@types/react": "^19.0.3",
     "@types/react-dom": "^19.0.2",
     "css-loader": "^7.1.2",
-    "electron": "44.9.3",
+    "electron": "44.12.1",
     "jsdom": "29.1.1",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.5.2",
