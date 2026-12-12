@@ -1,5 +1,5 @@
 // 腾讯元宝 站点适配器。
-// adapters-cn2.js 贴着 300 行上限，元宝要加模型子菜单逻辑时按站拆出；契约与注意事项同 adapters-cn.js / CLAUDE.md。
+// adapters-cn2.js 贴着 300 行上限，元宝要加模型子菜单逻辑时按站拆出；契约与注意事项同 adapters-cn.js / 仓库根 AGENTS.md。
 (function () {
   "use strict";
   const t = globalThis.__AMS_I18N__ ? globalThis.__AMS_I18N__.t : globalThis.t;

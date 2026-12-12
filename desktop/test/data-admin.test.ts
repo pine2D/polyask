@@ -34,7 +34,7 @@ function rows(path: string, table: string): { id: string; deleted_at: number | n
 }
 
 test("clearing history and result library tombstones every row and queues the deletions", () => {
-  // CLAUDE.md「删除一律 tombstone」在 Desktop 侧的第一份测试：行还在、deleted_at 非空、outbox 有对应行。
+  // 仓库根 AGENTS.md「删除一律 tombstone」在 Desktop 侧的第一份测试：行还在、deleted_at 非空、outbox 有对应行。
   const directory = mkdtempSync(join(tmpdir(), "polyask-data-admin-"));
   const path = join(directory, "polyask.sqlite");
   try {

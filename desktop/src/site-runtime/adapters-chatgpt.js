@@ -1,5 +1,5 @@
 // ChatGPT 站点适配器。
-// adapters-claude.js 触及 300 行上限后按站分卷；契约与注意事项同 adapters-claude.js / CLAUDE.md。
+// adapters-claude.js 触及 300 行上限后按站分卷；契约与注意事项同 adapters-claude.js / 仓库根 AGENTS.md。
 // desktop/src/preload/site.ts 的 require 列表里必须排在 adapters-claude.js 之后、diag.js 之前（diag 按已填充的注册表
 // 统一包装 diagnose，排在它后面的分卷拿不到通用检查且静默缺席）。
 (function () {

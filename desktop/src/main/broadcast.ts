@@ -159,7 +159,7 @@ export class BroadcastCoordinator {
   // Kimi 发送后会重挂页面并断开消息端口：给新 content 最多 1.5s 注入并作答。
   // 这个窗口**独立于群发 deadline**：submit_unconfirmed 最常恰好在 deadline 那一刻到达（通道超时、带图时页内
   // confirmSubmitted 跑满绝对线），从剩余预算里抠窗口 = 永远零次探测。只读探测不往页面写任何东西，
-  // 不受 deadline 夹取规则约束（CLAUDE.md 已记为例外）。单次探测只给 300ms：一次无人应答（页面重挂中）
+  // 不受 deadline 夹取规则约束（仓库根 AGENTS.md 已记为例外）。单次探测只给 300ms：一次无人应答（页面重挂中）
   // 不能吃掉整个窗口，也不能被读成「不支持」。
   // 结论：supported 且已见到该消息 → 已提交；supported 且连续 5 次未见 → 未提交；其余一律 unsupported（交用户）。
   private async confirmSubmitted(

@@ -16,7 +16,7 @@
     });
   }
 
-  // 只读确认（CLAUDE.md「提交不确定 ≠ 可以重发」）：{supported:true, ok:false} 是唯一会触发自动重发的组合，只能由
+  // 只读确认（仓库根 AGENTS.md「提交不确定 ≠ 可以重发」）：{supported:true, ok:false} 是唯一会触发自动重发的组合，只能由
   // 「适配器同步返回 false、页面在出帧、没有进行中的视图过渡」产生。适配器抛错或返回非布尔 = 不支持（fail-closed）；
   // 视图过渡卡住时 DOM 不更新（Kimi 过渡挂 3 分钟以上、submitted() 始终 false 而服务端已建会话，Windows 真机），同样不支持。
   // 主进程单次探测只给 300ms（broadcast.ts CONFIRM_PROBE_MS），出帧探测留 50ms 回包余量，预算不足即判不支持。

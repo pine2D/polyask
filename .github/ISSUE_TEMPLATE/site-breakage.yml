@@ -1,4 +1,4 @@
-# 站点报障模板：问题按 CLAUDE.md 的「四层定位法」组织（composer / inject / submit / state），
+# 站点报障模板：问题按 docs/adapters.md 的「站点改版应对剧本」分层组织（composer / inject / submit / state），
 # 让报告直接指向坏在哪一层，省掉一轮来回追问。
 name: 站点适配失灵 / Site issue
 description: 某个 AI 站点发不出提问、切不了档位或采不到回答 / Sending, mode switching, or answer capture failed on an AI site
