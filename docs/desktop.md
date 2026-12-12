@@ -1,6 +1,6 @@
 # Desktop 应用（`desktop/`）
 
-动窗口/视图、preload 注入、群发编排、IPC、错误码、数据层与 Drive 同步之前读这份。**错误码全表、超时预算表、跨端不变量、源码文本守卫规则都在这里**；`CLAUDE.md` 只留硬约束条文，这份讲实现与事故现场。冲突以 `CLAUDE.md` 为准。
+动窗口/视图、preload 注入、群发编排、IPC、错误码、数据层与 Drive 同步之前读这份。**错误码全表、超时预算表、跨端不变量、源码文本守卫规则都在这里**；`AGENTS.md` 只留硬约束条文，这份讲实现与事故现场。冲突以 `AGENTS.md` 为准。
 
 站点适配器契约、九张站点卡、站点 DOM 与时序坑见 `docs/adapters.md`；真机验证与门禁口径见 `docs/verify.md`；发版见 `docs/release.md`；OAuth 凭据维护见 `docs/desktop-oauth-security.md`。
 

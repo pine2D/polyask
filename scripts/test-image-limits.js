@@ -13,7 +13,7 @@ const COUNT = 4;
 const BYTES_EXPR = "10 * 1024 * 1024";
 const TYPES = ["image/png", "image/jpeg"];
 const ACCEPT = "image/png,image/jpeg";
-const HINT = "（改图片限额要同改全部落点，清单见 docs/adapters.md 的「图片载荷」与 CLAUDE.md 硬约束）";
+const HINT = "（改图片限额要同改全部落点，清单见 docs/adapters.md 的「图片载荷」与 AGENTS.md 硬约束）";
 
 const read = (file) => {
   try {

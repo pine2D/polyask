@@ -5,7 +5,7 @@ description: 在 PolyAsk 仓库升级 Electron、实现桌面原生功能，或�
 
 # PolyAsk Electron 开发
 
-先确认当前目录是 PolyAsk，读取仓库 `CLAUDE.md`（或优先存在的 `AGENTS.md`）和 `desktop/AGENTS.md`。依据任务选择下列路径，不要求每次执行全部流程。
+先确认当前目录是 PolyAsk，读取仓库 `AGENTS.md`和 `desktop/AGENTS.md`。依据任务选择下列路径，不要求每次执行全部流程。
 
 ## 契约入口
 

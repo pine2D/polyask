@@ -20,7 +20,7 @@ for (const file of adapterFiles) {
   Object.assign(allAdapters, S.adapters);
 }
 assert.ok(adapterKeys.length, "适配器源码未注册任何键（vm 加载失败或 __AMS 契约变了）");
-// 协议对账：每站必需 {think, fast, state, diagnose} 四项（CLAUDE.md 硬约束），其余钩子可选。
+// 协议对账：每站必需 {think, fast, state, diagnose} 四项（AGENTS.md 硬约束），其余钩子可选。
 // 只加载 adapters-*.js、不加载 diag.js，测的是适配器自身是否实现，不吃 diag.js 对 diagnose 的兜底包装。
 for (const [key, adapter] of Object.entries(allAdapters))
   for (const hook of ["think", "fast", "state", "diagnose"])

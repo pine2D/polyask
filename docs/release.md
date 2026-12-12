@@ -1,6 +1,6 @@
 # 发版与用户可见文案
 
-Desktop 是唯一发布物：一个版本号、一个 tag、一个 GitHub Release。本文记录发布门禁、打包边界、Desktop OAuth 注入、人工核查项、三语文案与 Git/CHANGELOG 惯例；桌面端验收边界见 `docs/desktop.md`。冲突以 `CLAUDE.md` 为准。
+Desktop 是唯一发布物：一个版本号、一个 tag、一个 GitHub Release。本文记录发布门禁、打包边界、Desktop OAuth 注入、人工核查项、三语文案与 Git/CHANGELOG 惯例；桌面端验收边界见 `docs/desktop.md`。冲突以 `AGENTS.md` 为准。
 
 **版本真源是 `desktop/package.json`。** `scripts/release.sh` 从它读出版本推出 `vX.Y.Z`，tag 必须与之一致（tag 触发的 workflow 里对不上直接 exit 1）；`scripts/prepare-release.sh` 只改三个文件：`CHANGELOG.md`、`desktop/package.json`、`desktop/package-lock.json`。
 
@@ -9,7 +9,7 @@ Desktop 是唯一发布物：一个版本号、一个 tag、一个 GitHub Releas
 ```bash
 # 0. 「未发布」段已记录所有用户可感知变更（发版前持续维护，不要临发版补）
 bash scripts/prepare-release.sh auto   # 晋升 CHANGELOG，同步 Desktop package/lock 与比较链接（只改文件，不 commit）
-# 1. 人工审阅发版 diff，同步更新 CLAUDE.md / docs/README.md / docs/acceptance.md 版本标注，做下面的「脚本查不出的人工项」
+# 1. 人工审阅发版 diff，同步更新 AGENTS.md / docs/README.md / docs/acceptance.md 版本标注，做下面的「脚本查不出的人工项」
 bash scripts/verify.sh
 cd desktop && npm test && npm audit --omit=dev && node scripts/audit-runtime.mjs
 cd .. && bash scripts/release.sh --build-only   # 本机跑 verify.sh + Release notes 提取 + CHANGELOG 三条校验
@@ -121,12 +121,12 @@ Release workflow 在每个 Desktop runner 上执行 `npm run configure-oauth`，
 - **模型映射逐站勾选**：拿 `docs/adapters.md` 的站点卡对着 `desktop/src/site-runtime/adapters-*.js` 的 `think()`/`fast()`/`state()` 九站过一遍（站点 A/B 灰度期要写清两条路径，不能只写新的）；README 仅保留功能概览并链接站点说明。
 - **破坏性操作、明文存储、权限范围、不可撤销后果、数据保留规则不得弱化**；按钮、确认文案与实际动作必须一致。特别是「本机重置不删 Drive 数据」「删除是 tombstone」这两条承诺语义。
 - 报障链路依赖两个 GitHub label：`release-watch` 由 `scripts/watch-releases.js` 自建；**`site-breakage` 必须在仓库里手工建过一次**（`gh label create site-breakage --color d73a4a --description "站点适配失灵"`），issue 模板引用不存在的 label 会静默丢弃、无任何报错。换仓库/fork 后要重建。
-- 更新 `CLAUDE.md`、`docs/README.md` 与 `docs/acceptance.md` 顶部的核对日期与源码版本（`verify.sh` 会自动比对 `desktop/package.json` 版本号）。
+- 更新 `AGENTS.md`、`docs/README.md` 与 `docs/acceptance.md` 顶部的核对日期与源码版本（`verify.sh` 会自动比对 `desktop/package.json` 版本号）。
 - 确认 `POLYASK_GOOGLE_DESKTOP_CLIENT_ID` 与 `POLYASK_GOOGLE_DESKTOP_CLIENT_SECRET` 来自同一个 Desktop 客户端，OAuth consent screen 的 Audience/测试用户或 Production 状态符合本次发布对象；凭据已打包不等于公众账号一定能完成授权。
 - 按 `docs/desktop-oauth-security.md` 检查 Google Auth Platform 与 Drive API 指标；无法由发版、用户增长或集中测试解释的异常先调查再发布。
 - 在能取得原生机器时，至少运行一次本版 Windows `.exe` 安装包和便携 ZIP，并安装 Linux `.deb` 和两种 macOS 架构包；未完成的原生验收必须写进 Release 限制，不得用 CI 构建成功替代。
 - 核对 Release 资产恰好包含 5 个主包、5 个 `.sha256` 和版本说明；下载后抽查 SHA-256。Windows Squirrel 的 `.nupkg`/`RELEASES` 是更新元数据，当前不作为用户下载资产发布。
-- 按 `git ls-files docs/` 核对全部入库文档，不写死数量。契约文档对照源码维护现状与陷阱；设计稿、方案预览和资源采样按 `.gitignore` 仅本地保留，不加入发布分支；已落实规则及影响交付的验收缺口写进入库契约和验证文档。移除失效规则和重复措辞，不因内容不影响眼前一小时就删除仍有追溯价值的记录。删除或迁移整份文档时，同步修正 `CLAUDE.md`、`README.md` 及其它入库文档中的路径引用；历史 CHANGELOG 的事实记录应保留，涉及路径时修正到仍可追溯的来源。`verify.sh` 会检查悬空文档引用。
+- 按 `git ls-files docs/` 核对全部入库文档，不写死数量。契约文档对照源码维护现状与陷阱；设计稿、方案预览和资源采样按 `.gitignore` 仅本地保留，不加入发布分支；已落实规则及影响交付的验收缺口写进入库契约和验证文档。移除失效规则和重复措辞，不因内容不影响眼前一小时就删除仍有追溯价值的记录。删除或迁移整份文档时，同步修正 `AGENTS.md`、`README.md` 及其它入库文档中的路径引用；历史 CHANGELOG 的事实记录应保留，涉及路径时修正到仍可追溯的来源。`verify.sh` 会检查悬空文档引用。
 
 ## 用户可见文案
 

@@ -33,9 +33,9 @@ for file in "${JS_FILES[@]}"; do
   [ "$lines" -le 300 ] || { echo "✗ $file: $lines 行" >&2; exit 1; }
 done
 
-echo "[size] 检查 CLAUDE.md 与 docs/verify.md 容量上限"
-claude_bytes=$(wc -c < CLAUDE.md)
-[ "$claude_bytes" -le 11264 ] || { echo "✗ CLAUDE.md: ${claude_bytes} 字节 > 11264 (11 KiB)；请先精简或外迁 docs/" >&2; exit 1; }
+echo "[size] 检查 AGENTS.md 与 docs/verify.md 容量上限"
+agents_bytes=$(wc -c < AGENTS.md)
+[ "$agents_bytes" -le 11264 ] || { echo "✗ AGENTS.md: ${agents_bytes} 字节 > 11264 (11 KiB)；请先精简或外迁 docs/" >&2; exit 1; }
 verify_lines=$(wc -l < docs/verify.md)
 [ "$verify_lines" -le 300 ] || { echo "✗ docs/verify.md: ${verify_lines} 行 > 300；按日历史实测请归入 docs/verify-history.md" >&2; exit 1; }
 
@@ -70,7 +70,7 @@ echo "[docs] 检查文档引用未失效"
 # 而 CI 走干净 checkout 看不到它，会在一个本机复现不出的失败上卡住发版（release.sh 的
 # preflight_publish 硬要求 exact-HEAD CI 成功）。CHANGELOG.md 纳入来源：它的历史条目里也会
 # 引用 docs/*.md（如「本版源自一次全仓审查」），同样不该允许悬空。
-mapfile -t DOC_SOURCES < <(git ls-files -- 'docs/*.md'; printf '%s\n' CLAUDE.md README.md CHANGELOG.md)
+mapfile -t DOC_SOURCES < <(git ls-files -- 'docs/*.md'; printf '%s\n' AGENTS.md README.md CHANGELOG.md)
 mapfile -t DOC_REFS < <(grep -ohE 'docs/[A-Za-z0-9._-]+\.md' "${DOC_SOURCES[@]}" | sort -u)
 [ "${#DOC_REFS[@]}" -gt 0 ] || { echo "✗ 未提取到任何 docs/*.md 引用，检查本身已失效" >&2; exit 1; }
 for doc in "${DOC_REFS[@]}"; do
@@ -82,15 +82,15 @@ for doc in "${DOC_REFS[@]}"; do
 done
 
 echo "[docs] 检查 .github 引用未失效"
-mapfile -t GH_REFS < <(grep -ohE '\.github/[A-Za-z0-9._/-]+\.ya?ml' CLAUDE.md README.md docs/*.md 2>/dev/null | sort -u)
+mapfile -t GH_REFS < <(grep -ohE '\.github/[A-Za-z0-9._/-]+\.ya?ml' AGENTS.md README.md docs/*.md 2>/dev/null | sort -u)
 for ref in "${GH_REFS[@]}"; do
   [ -s "$ref" ] || { echo "✗ 文档引用的 .github 文件失效或为空: $ref" >&2; exit 1; }
 done
 
 echo "[docs] 检查核心文档版本号与 desktop/package.json 一致"
 PKG_VERSION=$(node -p 'require("./desktop/package.json").version')
-grep -qF "desktop/package.json v${PKG_VERSION}" CLAUDE.md || {
-  echo "✗ CLAUDE.md 顶部版本标注与 desktop/package.json (v${PKG_VERSION}) 不一致" >&2
+grep -qF "desktop/package.json v${PKG_VERSION}" AGENTS.md || {
+  echo "✗ AGENTS.md 顶部版本标注与 desktop/package.json (v${PKG_VERSION}) 不一致" >&2
   exit 1
 }
 grep -qF "当前源码版本 ${PKG_VERSION}" docs/README.md || {
@@ -103,7 +103,7 @@ grep -qF "当前源码版本 **${PKG_VERSION}**" docs/acceptance.md || {
 }
 
 echo "[docs] 检查入库文档 Markdown 标题锚点未断链"
-mapfile -t MD_ANCHOR_SOURCES < <(git ls-files -- 'docs/*.md'; printf '%s\n' CLAUDE.md README.md)
+mapfile -t MD_ANCHOR_SOURCES < <(git ls-files -- 'docs/*.md'; printf '%s\n' AGENTS.md README.md)
 node - "${MD_ANCHOR_SOURCES[@]}" <<'NODE'
 const fs = require("fs");
 const path = require("path");
