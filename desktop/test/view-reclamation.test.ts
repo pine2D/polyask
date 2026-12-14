@@ -321,7 +321,7 @@ test("a new site run preserves the deselected site's timer until capture and gen
     h.manager.generationWatcher.timers.set("claude", timer);
     h.manager.setSelection(["chatgpt"]);
     h.manager.beginGenerationRun("second", ["chatgpt"]);
-    assert.equal(h.manager.generationWatcher.timers.get("claude"), timer);
+    assert.equal(h.manager.generationWatcher.timers.get("claude") === timer, true, "the original timer must be retained");
     for (let i = 0; i < 3; i++) {
       const phase = h.manager.generationWatcher.monitor.accept("first", "claude", "complete");
       if (phase === "complete") h.manager.markStatus({ site: "claude", phase });
