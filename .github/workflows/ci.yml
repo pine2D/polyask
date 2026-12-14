@@ -19,7 +19,7 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12 # 2026-11-10 全门禁实测 9m17s（含打包与 xvfb 冒烟），保留约 29% 余量
+    timeout-minutes: 16 # 2026-12-14 两次触及 12 分钟上限，给打包和离线冒烟留出余量
     steps:
       - name: 检出源码
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
