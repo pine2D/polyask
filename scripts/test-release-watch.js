@@ -38,6 +38,28 @@ function harness(src, initial = []) {
   return { rows, writes, logs, run };
 }
 
+test("OpenAI 非断行连字符按发布公告分级，保留原题和周报里的已见记录", async () => {
+  const title = "Introducing GPT\u20116.3 Astra", h = harness(source("openai"));
+  await h.run([[title]]);
+  assert.strictEqual(h.rows[0].title, "[release-watch] openai/model: " + title);
+  const prior = harness({ ...source("openai"), surface: "api" });
+  await prior.run([[title]]);
+  assert.match(prior.rows[0].title, /\/weekly:/);
+  const migrated = harness(source("openai"), prior.rows);
+  await migrated.run([[title]]);
+  assert.strictEqual(migrated.writes.length, 0);
+});
+
+test("Kimi 只比较正文，忽略内嵌文章、样式和结构化数据中的更新时间", async () => {
+  const h = harness(source("kimi"));
+  const scan = (date, model) => h.run([], { read: async () =>
+    '<script>"<article>三档模型 假正文</article>"</script><article><style>.x{}</style>' +
+    '<script type="application/ld+json">{"dateModified":"' + date + '"}</script>三档模型 ' + model + '</article>' });
+  await scan("12-16", "A"); await scan("12-17", "A"); await scan("12-17", "B");
+  assert.deepStrictEqual(h.rows.map(row => row.title), ["[release-watch] kimi/web: 三档模型 A", "[release-watch] kimi/web: 三档模型 B"]);
+  assert.deepStrictEqual(feed.parseSnapshot("<script>三档模型</script>", "url"), []);
+});
+
 test("Gemini frontier 模型公告独立开单，OpenAI GPT 客户案例按周聚合", async () => {
   const high = harness(source("gemini-blog"));
   await high.run([["Gemini: our next frontier model"]]);

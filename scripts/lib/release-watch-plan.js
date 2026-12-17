@@ -10,7 +10,9 @@ function classify(src, entry) {
   if (src.surface === "api" || /\bAPI\b|\bSDK\b|developer (?:platform|console)/i.test(entry.title))
     return { kind: "api", reason: "API/开发者侧变化，不证明网页选择器变化" };
   if (CUSTOMER.test(entry.title)) return { kind: "low", reason: "客户案例或成效叙述，型号出现不构成发布证据" };
-  if (LAUNCH.test(entry.title)) return { kind: "model", reason: "命中明确模型发布措辞，网页可用性仍待确认" };
+  // GPT‑6.3 等标题含非断行连字符。只在匹配时归一化，保留原题与历史去重键。
+  if (LAUNCH.test(entry.title.replace(/[\u2010-\u2015\u2212]/g, "-")))
+    return { kind: "model", reason: "命中明确模型发布措辞，网页可用性仍待确认" };
   return { kind: "low", reason: "未命中明确发布措辞，可能是营销、案例或回顾" };
 }
 function aliases(src, entry) {

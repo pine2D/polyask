@@ -161,6 +161,11 @@ function datedSections(html, pageUrl, dateRe, groupHeaderRe) {
   return out;
 }
 
+// 在定位容器前排除脚本中嵌入的 HTML 和带 dateModified 的结构化数据。
+function withoutMetadata(html) {
+  return html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+}
+
 // kind "snapshot"（目前只有 kimi 帮助中心「模型与模式怎么选」）：页面不是 changelog，没有条目列表，
 // 只有「现在长什么样」。只产 1 条 entry，title 就是正文的稳定摘要——内容不变→摘要不变→原样命中
 // freshEntries 的 seen 集合→不重复开单；内容变了→摘要变了→freshEntries 找不到匹配（idx===-1）→
@@ -169,8 +174,9 @@ function datedSections(html, pageUrl, dateRe, groupHeaderRe) {
 // 侧栏噪音）；anchorRe 命中就从锚点开始截，摘要优先落在模型/档位关键词段落而不是开头重复的面包屑+
 // 标题；锚点没命中（页面改版）就退化成正文最前 160 字，不是空摘要，仍然产出可比对的条目。
 function parseSnapshot(html, pageUrl, anchorRe) {
-  const container = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
-  const text = stripTags(container ? container[1] : html);
+  const page = withoutMetadata(html);
+  const container = page.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  const text = stripTags(container ? container[1] : page);
   if (!text) return [];
   const at = anchorRe ? text.search(anchorRe) : -1;
   const start = at >= 0 ? at : 0;
@@ -205,7 +211,7 @@ function bailianUpdates(html, pageUrl) {
 
 function parseBailian(html, pageUrl) {
   // 页面同时在脚本内嵌了一份渲染用 HTML。两种版式共用「日期 模型ID」历史键。
-  const page = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+  const page = withoutMetadata(html);
   const updates = bailianUpdates(page, pageUrl);
   if (updates.length) return updates;
   const table = page.match(/<table[^>]*>([\s\S]*?)<\/table>/i);
