@@ -8,7 +8,7 @@
     .replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, "").toLowerCase();
   const targets = {
     fast: { index: 1, efforts: ["Light", "轻度", "輕度"], models: ["GPT-6.2 Sol", "GPT-6.1 Sol"] },
-    think: { index: 5, efforts: ["Extra High", "极高", "極高"], models: ["GPT-6.2 Astra", "GPT-6 Astra"] },
+    think: { index: 5, efforts: ["Extra High", "极高", "極高", "超高"], models: ["GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6 Astra"] },
   };
   const jointLabel = value => normalize(value).replace(/^gpt-?/, "");
   const defaults = [{
@@ -48,8 +48,11 @@
     }
     return (text || "").replace(/\s+/g, " ").trim().replace(/^(?:Thinking effort|Select model|思考强度|思考力度|选择模型|選擇模型)(?: |$)/i, "");
   }
-  function current(adapter) {
+  function current(adapter, verifiedIndex) {
     const label = jointLabel(closedLabel(adapter));
+    // Sol 中在旧目录是第三格。只有本次已复读第二格时，才可据此确认快速。
+    if (verifiedIndex === targets.fast.index && ["6.2sol中", "6.2solmedium"].includes(label))
+      return { observed: "fast", model: "GPT-6.2 Sol" };
     for (const [observed, { models, efforts }] of Object.entries(targets)) {
       const model = models.find(name => efforts.some(effort => jointLabel(name + effort) === label));
       if (model) return { observed, model };
@@ -104,7 +107,7 @@
       if (value.now !== target.index) throw new Error("ChatGPT: Default 目标档位未生效");
       escMenus();
       const confirmed = await waitFor(() => {
-        const actual = current(adapter);
+        const actual = current(adapter, value.now);
         return actual?.observed === mode ? actual : null;
       }, 1500, 120, deadline);
       if (!confirmed) throw new Error("ChatGPT: Default 模型与强度未确认");

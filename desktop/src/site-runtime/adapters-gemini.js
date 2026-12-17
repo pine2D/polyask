@@ -57,13 +57,17 @@
         return rows?.length ? [...rows].filter(S.presetDom.visible) : this._items();
       },
       _rowTexts: function (el) {
-        const primary = (el.querySelector?.(".label")?.textContent || "").trim();
-        const sub = (el.querySelector?.(".sublabel")?.textContent || "").trim();
-        const fallback = (el.textContent || "").trim();
-        return { primary: primary || fallback, sub, combined: [primary, sub].filter(Boolean).join(" ") || fallback };
+        // 新版去掉了标签类名，选中行会多一个 aria-hidden 的 check_small。
+        const title = el.querySelector?.(".label");
+        const spans = title ? [] : [...(el.querySelectorAll?.("span") || [])].filter(node =>
+          !node.closest('[aria-hidden="true"],[hidden],svg') && !node.querySelector("span") && node.textContent.trim());
+        const primary = (title?.textContent || spans[0]?.textContent || el.textContent || "").trim();
+        const sub = (el.querySelector?.(".sublabel")?.textContent || spans[1]?.textContent || "").trim();
+        return { primary, sub, combined: [primary, sub].filter(Boolean).join(" ") };
       },
       _modelLabel: function (el) {
-        const labels = [".label", ".sublabel"].map(selector => (el.querySelector?.(selector)?.textContent || "").trim());
+        const { primary, sub } = this._rowTexts(el);
+        const labels = [primary, sub];
         const models = labels.filter(text => /^\d+(?:\.\d+)*\s+\S/.test(text));
         if (models.length > 1) throw new Error("Gemini: 模型标签歧义");
         return models[0] || labels[0] || (el.textContent || "").trim();
@@ -131,29 +135,48 @@
         } finally { await this._close(deadline); }
       },
       _selected: function (el) { return el.classList.contains("selected") || el.getAttribute("aria-checked") === "true"; },
+      _levelNodes: function (trig, home) {
+        if (trig.isConnected === false) {
+          // 新版用同一菜单替换列表。只信任原入口所在、仍由模型按钮控制的同一节点。
+          if (!home || trig.getAttribute("aria-haspopup") !== "menu" || S.presetDom?.owned(this._modelBtn()) !== home ||
+            home.querySelector('[data-test-id^="bard-mode-option-"]')) return [];
+          return [...home.querySelectorAll('[role="menuitemradio"]')].filter(S.presetDom.visible)
+            .filter(el => el.closest('[role="menu"]') === home);
+        }
+        if (S.presetDom) {
+          const homes = [trig, S.presetDom.owned(trig)].filter(Boolean);
+          return [...new Set(homes.flatMap(node => [...node.querySelectorAll(this._MI)]))].filter(S.presetDom.visible);
+        }
+        return this._items().filter(node => {
+          if (node === trig) return false;
+          if (trig.contains?.(node)) return true;
+          const menu = node.closest?.('[role="menu"]');
+          return (!!menu?.id && (trig.getAttribute("aria-controls") || "").split(/\s+/).includes(menu.id)) ||
+            (!!trig.id && (menu?.getAttribute("aria-labelledby") || "").split(/\s+/).includes(trig.id));
+        });
+      },
+      _levelLabel: function (el) {
+        return S.presetDom?.firstText(el) || (el.textContent || "").trim();
+      },
       _openLevel: async function (re, deadline, required, allowLegacy = false) {
         const trig = await waitFor(() => this._find(/thinking level|思考(等级|程度)?/i), 3500, 120, deadline);
         if (!trig && required) throw new Error("Gemini: 思考等级入口未找到");
         if (!trig) return null;
         const patterns = Array.isArray(re) ? re : [re];
-        const inLevelMenu = node => {
-          if (trig.contains?.(node)) return true;
-          const menu = node.closest?.('[role="menu"]');
-          return (!!menu?.id && (trig.getAttribute("aria-controls") || "").split(/\s+/).includes(menu.id)) ||
-            (!!trig.id && (menu?.getAttribute("aria-labelledby") || "").split(/\s+/).includes(trig.id));
-        };
+        const home = trig.closest?.('[role="menu"]');
+        const items = () => this._levelNodes(trig, home);
         const findLevel = () => {
           for (const pattern of patterns) {
-            const el = this._items().find(node => pattern.test((node.textContent || "").trim()) && inLevelMenu(node));
-            if (el) return el;
+            const hits = items().filter(node => pattern.test(this._levelLabel(node)));
+            if (hits.length) return hits.length === 1 ? hits[0] : null;
           }
           return null;
         };
         let lvl = null;
         for (let i = 0; i < 6 && !lvl; i++) {
-          if (!findLevel()) tierAction(deadline, () => openMenu(trig));
+          if (!findLevel() && trig.isConnected !== false) tierAction(deadline, () => openMenu(trig));
           lvl = await waitFor(findLevel, 600, 120, deadline);
-          const labels = this._items().filter(inLevelMenu).map(el => (el.textContent || "").trim());
+          const labels = items().map(el => this._levelLabel(el));
           if (!lvl && allowLegacy && labels.some(text => /^(extended|扩展)/i.test(text)) &&
             !labels.some(text => /^(low\b|medium\b|high\b|低|中|高)/i.test(text))) return null;
         }
@@ -190,10 +213,10 @@
           if (!this._selected(lvl)) {
             if (lvl.focus) tierAction(deadline, () => lvl.focus());
             tierAction(deadline, () => lvl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-            tierAction(deadline, () => clickEl(lvl));
+            if (lvl.isConnected !== false) tierAction(deadline, () => clickEl(lvl));
           }
           await sleep(400, deadline); await this._close(deadline);
-          if (required || /^(high\b|高)/i.test((lvl.textContent || "").trim())) {
+          if (required || /^(high\b|高)/i.test(this._levelLabel(lvl))) {
             await this._openModelMenu(deadline);
             confirmModel();
             const applied = await this._openLevel(re, deadline, true);

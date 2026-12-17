@@ -13,9 +13,11 @@
       .filter(panel => /Periodic Table of Gemini|Gemini\s*(?:的)?元素[周週]期表/i.test(panel.textContent) && P.visible(panel) && viewButtons(panel).length);
     return panels.find(panel => !panels.some(other => other !== panel && panel.contains(other))) || null;
   }
+  // Base UI 的退出动画可能保留带尺寸的菜单。此时再次点击入口会重新展开。
+  const active = el => P.visible(el) && !el.hasAttribute('data-closed');
   function root() {
-    const owned = P.owned(a._modelBtn()); if (owned) return owned;
-    const list = [...document.querySelectorAll('[role="menu"]')].filter(P.visible).filter(el => el.querySelector(MODEL));
+    const owned = P.owned(a._modelBtn()); if (owned && active(owned)) return owned;
+    const list = [...document.querySelectorAll('[role="menu"]')].filter(active).filter(el => el.querySelector(MODEL));
     if (list.length > 1) S.presetFail(); return list[0] || null;
   }
   a._listRoot = root;
@@ -26,29 +28,34 @@
       .filter(el => /^(Thinking level|思考等级|思考程度|思考)$/i.test(label(el)));
     if (list.length > 1) S.presetFail(); return list[0] || null;
   }
+  // 用户可能已手动进入等级页。此时入口消失，不能把 Low 等单选项当作旧版模型。
+  function levelPage(home) {
+    return home && !home.querySelector(MODEL) && [...home.querySelectorAll('[role="menuitemradio"]')]
+      .some(el => el.closest('[role="menu"]') === home && P.visible(el) && /^(Low|Medium|High|低|中|高)$/i.test(label(el)));
+  }
   function models() {
-    const home = root(); if (!home) return [];
+    const home = root(); if (!home || levelPage(home)) return [];
     const modern = [...home.querySelectorAll(MODEL)], trigger = levelTrigger();
     return (modern.length ? modern : [...home.querySelectorAll(ITEM)].filter(el =>
       !trigger?.contains(el) && !/^(Thinking level|Extended thinking|Extended|思考等级|思考程度|扩展思考|擴展思考)$/i.test(label(el))))
       .filter(P.visible).filter(P.enabled).map(el => ({ el, label: label(el), selected: a._selected(el) }));
   }
-  function levelItems() {
-    const trigger = levelTrigger(); if (!trigger) return [];
-    const homes = [trigger, P.owned(trigger)].filter(Boolean);
-    return [...new Set(homes.flatMap(home => [...home.querySelectorAll(ITEM)]))].filter(P.visible).filter(P.enabled)
+  function levelItems(trigger, home) {
+    return a._levelNodes(trigger, home).filter(P.visible).filter(P.enabled)
       .map(el => ({ el, label: label(el), selected: a._selected(el) }));
   }
   const roots = () => [table(), root(), P.owned(levelTrigger())].filter(Boolean);
   function close(deadline = Date.now() + 1000) {
     return P.close(roots, deadline, async d => {
       if (roots().length && Date.now() < d) await S.sleep(Math.min(200, Math.max(0, d - Date.now())));
-      if (roots().length) a._modelBtn()?.click();
+      const btn = a._modelBtn();
+      if (roots().length && btn?.getAttribute('aria-expanded') !== 'false') btn?.click();
     });
   }
   a._closeList = close;
   a._openList = async function (deadline, url) {
     P.check(deadline, url);
+    if (levelPage(root())) await close(deadline);
     const surface = () => table() || root();
     if (!surface()) P.click(a._modelBtn(), deadline, url, true);
     await P.wait(surface, deadline, url);
@@ -66,13 +73,16 @@
   }
   async function levels(deadline, url) {
     await open(deadline, url); const trigger = levelTrigger(); if (!trigger) return [];
-    if (!levelItems().length) P.click(trigger, deadline, url, true);
-    return P.wait(() => levelItems().length ? levelItems() : null, deadline, url);
+    const home = trigger.closest('[role="menu"]');
+    const read = () => levelItems(trigger, home);
+    if (!read().length) P.click(trigger, deadline, url, true);
+    return P.wait(() => { const list = read(); return list.length ? list : null; }, deadline, url);
   }
   a.currentPreset = function () {
     try {
       if (table() || !root()) return null;
-      return { model: P.selected(models()), effort: levelTrigger() ? P.selected(levelItems()) : null };
+      const trigger = levelTrigger();
+      return { model: P.selected(models()), effort: trigger ? P.selected(levelItems(trigger, root())) : null };
     } catch (_) { return null; }
   };
   a.readPreset = async function (deadline) {

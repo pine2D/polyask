@@ -229,6 +229,37 @@ test("Work Default in Chinese UI (默认 / 轻度 / 极高) switches and confirm
   } finally { c.close(); }
 });
 
+test("Default confirms Sol Medium only at the verified second step, without selecting standalone Astra", async () => {
+  for (const [sol, astra, model] of [["6.2 Sol 中", "6.2 Astra 超高", "GPT-6.2 Astra"],
+    ["GPT-6.2 Sol Medium", "GPT-6.3 Astra Extra High", "GPT-6.3 Astra"]]) {
+    const c = defaultCase({
+      labels: ["默认", "GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "最新", "GPT-6.1 Terra", "GPT-6 Luna"],
+      presets: ["即时", sol, "6.2 Sol 高", "6.2 Astra 中", "6.2 Astra 高", astra], index: 0, selected: "默认",
+    });
+    try {
+      for (const [mode, index, expected] of [["fast", 1, "GPT-6.2 Sol"], ["think", 5, model], ["fast", 1, "GPT-6.2 Sol"]]) {
+        const result = await c.S.resolveTier(mode, 11000);
+        assert.equal(result.outcome, "preferred");
+        assert.equal(result.model, expected);
+        assert.equal(c.state.index, index);
+        assert.equal(c.adapter.state(), mode === "fast" ? null : "think");
+        assert.equal(c.state.open, false);
+      }
+      assert.equal(c.state.clicks.includes("GPT-6.3 Astra"), false);
+    } finally { c.close(); }
+  }
+});
+
+test("Default rejects an unexpected Sol combination at the second step", async () => {
+  for (const label of ["6.2 Sol 高", "6.1 Sol 中", "6.3 Sol Medium"]) {
+    const c = defaultCase({ label, index: 0 });
+    try {
+      assert.equal((await c.S.resolveTier("fast", 11000)).outcome, "unconfirmed");
+      assert.equal(c.state.open, false);
+    } finally { c.close(); }
+  }
+});
+
 test("control titles and hidden measurements cannot turn Luna High into a preset", () => {
   const c = defaultCase({ label: "Select model GPT-6 Luna High" });
   try {

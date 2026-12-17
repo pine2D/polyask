@@ -181,6 +181,24 @@ test('isolated tour + production presetCommand route menu checks through seriali
   }
 });
 
+test('Gemini tour distinguishes an inert closing picker from an open or unrelated menu', () => {
+  const live = replayHtml(`<button data-test-id="bard-mode-menu-button" aria-expanded="false"></button>
+    <div role="menu" data-closed style="pointer-events:none"><div data-test-id="bard-mode-option-carbon"></div></div>`,
+    { host: 'gemini.google.com' });
+  try {
+    const btn = live.document.querySelector('button'), menu = live.document.querySelector('[role="menu"]');
+    btn.getBoundingClientRect = () => ({ height: 30 });
+    menu.getClientRects = () => [{ width: 200, height: 40 }];
+    const closed = () => live.window.eval(ISOLATED_AFTER_MENU_EXPRESSION({ menus: 0 })).menusClosed;
+    assert.equal(closed(), true);
+    assert.equal(live.window.__AMS.pickAdapter()._listRoot() === null, true);
+    btn.setAttribute('aria-expanded', 'true'); assert.equal(closed(), false);
+    btn.setAttribute('aria-expanded', 'false'); menu.style.pointerEvents = 'auto'; assert.equal(closed(), false);
+    menu.style.pointerEvents = 'none'; menu.removeAttribute('data-closed'); assert.equal(closed(), false);
+    menu.setAttribute('data-closed', ''); menu.replaceChildren(); assert.equal(closed(), false);
+  } finally { live.close(); }
+});
+
 test('runSiteTour projects all 18 flat preset keys, detects single-key mutation, and closes all sockets', async () => {
   const allRealSites = readSiteDefinitions();
   const prefValues = Object.fromEntries(

@@ -24,6 +24,12 @@ function setup(options = {}) {
     const flipped = (options.modern || options.currentMenu) && kind === 'model';
     el.innerHTML = `<gem-menu-item-content><span class="label"> ${flipped ? descriptions[name] || 'Quick answers' : name} </span><span class="sublabel">${flipped ? name : 'Description with High and other models'}</span></gem-menu-item-content>`;
     el.className = name === state[kind] ? 'selected' : 'active';
+    if (options.replace) {
+      el.removeAttribute('class');
+      el.setAttribute('aria-checked', String(name === state[kind]));
+      el.innerHTML = (name === state[kind] ? '<span aria-hidden="true">check_small</span>' : '') +
+        (kind === 'model' ? `<span>${descriptions[name]}</span><span>${name}</span>` : `<span>${name}</span>`);
+    }
     if (options.disabled?.includes(name)) el.setAttribute('aria-disabled', 'true');
     if (kind === 'model') el.setAttribute('data-test-id', `bard-mode-option-${name}`);
     const select = () => { if (!el.isConnected) return; clicks.push(`${kind}:${name}`);
@@ -34,15 +40,25 @@ function setup(options = {}) {
   }
   function showList() {
     const root = f.d.createElement('div'); root.setAttribute('role', 'menu'); f.d.body.append(root);
+    if (options.replace) { root.id = 'model-picker'; button.setAttribute('aria-controls', root.id); }
     if (options.currentMenu) root.setAttribute('data-test-id', 'gem-mode-menu');
     Object.keys(choices).forEach(name => root.append(item(name, 'model')));
     if (options.duplicate) root.append(item(state.model, 'model'));
     if (!options.task && choices[state.model].length) {
       const row = f.d.createElement('gem-menu-item'); row.setAttribute('role', 'menuitem'); row.innerHTML = '<span class="label">Thinking level</span>';
+      if (options.replace) {
+        row.setAttribute('aria-haspopup', 'menu');
+        row.innerHTML = '<span>Thinking level</span><span>Low</span>';
+      }
       row.onclick = () => {
         if (row.getAttribute('aria-expanded') === 'true') return;
         row.setAttribute('aria-expanded', 'true');
         let menu = row;
+        if (options.replace) {
+          menu = root;
+          if (options.foreign) { menu = root.cloneNode(false); root.replaceWith(menu); }
+          menu.innerHTML = '<div role="menuitem">Back</div>';
+        }
         if (options.detached) {
           menu = f.d.createElement('div'); menu.id = 'gemini-thinking-levels'; menu.setAttribute('role', 'menu');
           f.d.body.append(menu); row.setAttribute('aria-controls', menu.id);
@@ -157,6 +173,54 @@ test('Gemini wide Chat uses the level menu named only by aria-controls and ignor
     assert.equal(tier.outcome, 'mode_only');
     assert.deepEqual(f.state, { model: '4 Carbon', effort: 'High' });
     assert.equal(unrelatedClicks, 0);
+  } finally { f.close(); }
+});
+
+test('Gemini reads levels in the same menu and ignores hidden checks when confirming model and effort', async () => {
+  const f = setup({ currentMenu: true, replace: true });
+  try {
+    const { catalog } = plain(await f.command({ kind: 'options' }));
+    assert.deepEqual(catalog.models, ['Everyday help', 'Deeper analysis', 'Code & complex work']);
+    assert.deepEqual(catalog.efforts, ['Low', 'Medium', 'High']);
+    assert.deepEqual(f.state, { model: '4 Hydrogen', effort: 'Low' });
+    for (const [mode, model, effort] of [['fast', '4 Neon', 'Low'], ['think', '4 Carbon', 'High']]) {
+      assert.equal((await f.S.resolveTier(mode, Date.now() + 10000)).outcome, 'mode_only');
+      assert.deepEqual(f.state, { model, effort });
+      assert.equal(f.menus(), 0);
+    }
+    const preset = { model: 'Deeper analysis', effort: 'Medium' };
+    assert.equal((await f.command({ kind: 'verify', preset })).ok, true);
+    assert.deepEqual(f.state, { model: '4 Carbon', effort: 'High' });
+    assert.equal(f.menus(), 0);
+  } finally { f.close(); }
+});
+
+test('Gemini cannot read a pre-opened level page as a model list', async () => {
+  const f = setup({ currentMenu: true, replace: true });
+  try {
+    const openLevels = () => {
+      f.d.querySelector('button').click();
+      f.d.querySelector('[aria-haspopup="menu"]').click();
+    };
+    openLevels();
+    assert.equal(f.a.currentPreset(), null);
+    assert.equal(f.menus(), 1);
+    assert.deepEqual(plain((await f.command({ kind: 'current' })).current), { model: 'Everyday help', effort: 'Low' });
+    assert.deepEqual(f.clicks, []);
+    openLevels();
+    assert.equal((await f.S.resolveTier('think', Date.now() + 10000)).outcome, 'mode_only');
+    assert.deepEqual(f.state, { model: '4 Carbon', effort: 'High' });
+    assert.equal(f.menus(), 0);
+  } finally { f.close(); }
+});
+
+test('Gemini rejects an unrelated replacement menu even when it has the same levels', async () => {
+  const f = setup({ currentMenu: true, replace: true, foreign: true, initialModel: '4 Carbon' });
+  try {
+    assert.equal((await f.command({ kind: 'current' })).ok, false);
+    assert.equal((await f.S.resolveTier('think', Date.now() + 2000)).outcome, 'unconfirmed');
+    assert.deepEqual(f.clicks, []);
+    assert.equal(f.menus(), 0);
   } finally { f.close(); }
 });
 

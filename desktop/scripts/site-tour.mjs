@@ -57,7 +57,13 @@ const ISOLATED_SNAPSHOT_HELPERS = `
     return hashText(val);
   };
   const countOpenMenus = () => [...document.querySelectorAll('[role="menu"], [role="listbox"]')]
-    .filter(S.presetDom.visible).length;
+    .filter(S.presetDom.visible).filter(el => {
+      // Gemini 在后台会暂停退出动画。仅在菜单、入口和鼠标命中状态均确认关闭时忽略残留节点。
+      if (location.hostname !== 'gemini.google.com' || !el.matches('[role="menu"][data-closed]:not([data-open])') ||
+          !el.querySelector('[data-test-id^="bard-mode-option-"]')) return true;
+      const btn = S.pickAdapter()?._modelBtn?.();
+      return btn?.getAttribute('aria-expanded') !== 'false' || getComputedStyle(el).pointerEvents !== 'none';
+    }).length;
 `;
 
 export const ISOLATED_TOUR_EXPRESSION = () => `(() => {

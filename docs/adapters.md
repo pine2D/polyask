@@ -223,6 +223,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### ChatGPT（`chatgpt.com`，**`desktop/src/site-runtime/adapters-chatgpt.js`**）
 
+- **2026-12-17 默认六格**。中文菜单依次显示「即时」「6.2 Sol 中」「6.2 Sol 高」「6.2 Astra 中」「6.2 Astra 高」「6.2 Astra 超高」。内置快速仍取第二格，思考取末格。旧目录的第三格也叫「6.2 Sol 中」，仅在本次操作确认默认六格及第二格位置后才把该组合判为快速。仅凭闭合标签读到它时返回 null。独立模型列表已出现 GPT-6.3 Astra，选默认时不点击该项。只有实际读到对应版本的最高强度组合，才报告该版本。
 - **本站主卷**为 `adapters-chatgpt.js`，Default 组合与确认拆到 `chatgpt-default.js`，在 preload 中紧随主卷加载；Claude 在 `adapters-claude.js`、Gemini 在 `adapters-gemini.js`。分卷登记见本文「加新站点」。
 - **旧菜单策略保留**：think = `_selectModel()`（显式优先 GPT-6，账号未提供时使用已知备用 GPT-5.6 Sol） + `_pickEdge(true)`（当前滑块最高可用端点）；fast = 同模型 + `_pickEdge(false)`（最低端点）。不把 GPT-6.1 Sol/Astra 加为旧 GPT-6 的别名；重复、未知或不可用候选不得猜测点击。
 - **2026-12 五格 `Latest` 与折叠侧栏补丁**：菜单支持 `Latest`（优先于 `GPT-6` / `GPT-5.6` / `GPT-5.6 Sol`），5 格滑块为 `6.2 Instant / Medium / High / Extra High / 6 Pro`，内置思考取最右 `6 Pro`、快速取 `6.2 Instant`，同时剥离中英文到期副标题（如 `Leaving on December 23` / `将于 12月23日 下线`）以免破坏精确匹配。`chatgpt-preset-slider.js` 在非 6 格 Default 菜单且 `aria-describedby` 步位（兼容英文 `X, 4 of 5. Use...` 与中文 `X，第 4 项，共 5 项。...`）与视图切换器同步时启用原位读标（B2），避免遍历 15+ 次菜单开关；非 Pro 自定义预设在 5 格滑块上严禁踏入末格 `6 Pro`（B1），未命中时在预算内回滚起始位次。视图切换入口优先按 `[data-model-picker-view-toggle="true"]` 定位，兼容中英文 `aria-label`。另由 `main/site-compat-css.ts` 在所有站点视图主帧 `dom-ready`（`did-finish-load` 兜底）以 `user` origin 注入 `SITE_NO_DRAG_CSS`（将 `-webkit-app-region` / `app-region` / `window-drag` 归回 `initial !important`，既压过站点自带桌面端 `drag` 区域避免无边框窗体在 Windows 下触发 `HTCAPTION` / `WM_MOUSELEAVE` 导致 ChatGPT 悬停侧栏误关及后台页透传吞掉 Kimi 等前景顶栏点击，又不产生全树 `no-drag` 矩形开销），并在 `chatgpt.com` 站点文档叠加消除折叠悬停侧栏 4px 左/上外边距间隙的规则。
@@ -247,6 +248,8 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### Gemini（`gemini.google.com`，`desktop/src/site-runtime/adapters-gemini.js`）
 
+- **2026-12-17 同一菜单切页**。新版用普通 `span` 显示用途和型号，选中行会多出隐藏的 `check_small` 图标。点击 Thinking level 后，原入口和模型行被移除，原菜单内改为返回项与 Low、Medium、High 三行。只接受同一菜单节点且仍由模型按钮控制的等级单选项。旧版嵌套和独立子菜单仍按入口归属读取。
+- 已停留在等级页时，同步读取返回 null。需要枚举模型的操作先收起等级页，重开模型列表，避免把 Low 当成模型。后台视图可能暂停退出动画，`data-closed` 节点即使有尺寸也不能当作已展开菜单再次点击。巡检还核对入口已收起且菜单不接收鼠标事件。
 - **2026-12 无版本号语义排序与严格 Fail-Closed**：内置思考按用途语义优先 `Code & complex work` / `Carbon` + `High`（兼容旧 `4 Argon` / `4 Hydrogen` / 版本无关 `Pro`），内置快速优先 `Deeper analysis` / `Neon` + `Low`（Task 选 `Deeper analysis` 无等级），模型名不再写死版本号。已移除 `carbonNames` / `presetForTier` 静默别名改写与 Task 静默降级：自定义预设名称在网页改名或失效时，在设置页、手动切档与群发三处统一严格报未确认 / 不可用，不悄悄落回推荐或误切档位。
 - **2026-11-21 当前菜单**。Chat 内置快速优先选 4 Neon Low，思考优先选 4 Carbon High。选完重开列表，分别核对模型行和 Thinking level 子菜单的选中项。若首选缺席，沿用下方旧版候选顺序。Task 由 `chat-spark-toggle` 的选中按钮或 `chat-window.is-remy-mode` 识别，快速为 4 Neon，思考为 4 Carbon；两者都复读唯一选中行，缺少目标模型就报告未确认。
 - Windows 正式版截图中的 `The Periodic Table of Gemini` 会高亮正在预览的元素，底部另有 `Use Carbon`。从该浮层的 `List view` 进入模型列表，再选具体的模型行。Linux 开发态和 Windows 隔离实例实测均直接提供列表。列表的 Carbon 主标签已改为 `Code & complex work`；只有当前行的模型名确为 `4 Carbon` 时才接受旧预设 `Most complex work`。Task 使用带强度的 Chat 预设时回读实际模型，报告替代结果；单模型预设可精确确认。
