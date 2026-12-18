@@ -2,7 +2,7 @@
 
 PolyAsk 是 Electron 桌面应用：同一问题群发九站并排比较。**切档可报错，群发不能断。** 仅发五个未签名 Desktop 包；Chrome 扩展已停维并删除（tag `archive/extension-v0.25.1`）。
 
-<!-- 核对：2026-12-05 · desktop/package.json v1.38.0；发版前重核。上限 11 KiB，新增先精简或外迁 docs/。 -->
+<!-- 核对：2026-12-18 · desktop/package.json v1.38.1；发版前重核。上限 11 KiB，新增先精简或外迁 docs/。 -->
 
 ## 按任务读取专题文档
 

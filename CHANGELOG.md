@@ -8,10 +8,16 @@
 
 ## [未发布]
 
+## [1.38.1] - 2026-12-18
+
+本版修复 ChatGPT 和 Gemini 网页菜单更新后，切档成功却提示未确认、读取不到思考等级等问题。
+
 ### 修复
 
-- ChatGPT 更新默认模型列表后，切换快速档和思考档时能正确识别第二格的「6.2 Sol 中」和最后一格的「6.2 Astra 超高」。旧版六格菜单仍可使用。
-- Gemini 在同一个菜单里展示模型和思考等级时，现在能读取低、中、高三档，切换后也能核对选中的模型和等级。修复了读取结束后菜单可能再次打开的问题。
+- ChatGPT 默认菜单的快速档仍选第二格「6.2 Sol 中」，思考档仍选最后一格「6.2 Astra 超高」。切换后会核对位置和标签，旧版六格菜单也能继续使用。
+- Gemini 现在能从新版菜单读取低、中、高三档。即使已打开思考等级列表，也能正确识别当前模型。读取完成后，菜单不会再自行打开。
+
+本版在 Linux 开发版核对了两站的菜单读取和原档位恢复，切档用例通过离线回放验证。未在 Windows、macOS 和 Linux 上逐一安装本版发行包实测。[查看验收范围](https://github.com/pine2D/polyask/blob/v1.38.1/docs/acceptance.md#2026-12-18-chatgpt-与-gemini-档位验收)
 
 ## [1.38.0] - 2026-12-04
 
@@ -1874,7 +1880,8 @@ Windows 隔离试玩版已在 150% 缩放下验证长草稿滚动。正式安装
 - 新增 Alt+A 快捷键打开群发控制台
 - 新增发送后自动置顶全部窗口（popup 可关闭）
 
-[未发布]: https://github.com/pine2D/polyask/compare/v1.38.0...HEAD
+[未发布]: https://github.com/pine2D/polyask/compare/v1.38.1...HEAD
+[1.38.1]: https://github.com/pine2D/polyask/compare/v1.38.0...v1.38.1
 [1.38.0]: https://github.com/pine2D/polyask/compare/v1.37.2...v1.38.0
 [1.37.2]: https://github.com/pine2D/polyask/compare/v1.37.1...v1.37.2
 [1.37.1]: https://github.com/pine2D/polyask/compare/v1.37.0...v1.37.1
