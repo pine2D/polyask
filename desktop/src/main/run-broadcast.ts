@@ -11,7 +11,7 @@ import { captureTierPresets } from "./tier-preset-routing";
 import type { ViewManager } from "./view-manager";
 
 interface BroadcastServices {
-  collection: Pick<CollectionService, "beginRun">;
+  collection: Pick<CollectionService, "validateRun" | "beginRun">;
   capture: Pick<QuestionCaptureService, "prepareRun">;
   broadcastResults: Pick<BroadcastResultReceiver, "begin">;
   manager: Pick<ViewManager, "getStatuses" | "beginGenerationRun" | "markStatus" | "sendCommand" | "confirmSubmitted">;
@@ -26,9 +26,11 @@ export async function runBroadcast(request: BroadcastRequest, services: Broadcas
   const { collection, capture, broadcastResults, manager, coordinator, recentPrompts, publishPromptLibrary } = services;
   const preset = captureTierPresets(services.preferences?.snapshot().values);
   // 重试须先核对原轮参与范围。准备期间迟到确认为已发的站仍属于本轮，仅跳过再次派发。
-  collection.beginRun(request.runId, request.sites);
+  collection.validateRun(request.runId, request.sites);
   const budget = request.images.length ? IMAGE_BROADCAST_BUDGET_MS : TEXT_BROADCAST_BUDGET_MS;
   const { remaining, dispatch, settled, historyTokens } = await capture.prepareRun(request, budget, lateSentResult(manager, request.runId));
+  // 准备时取消或被拒不替换上一轮的采集范围。
+  collection.beginRun(request.runId, request.sites);
   const receiveResult = broadcastResults.begin(dispatch, historyTokens);
   manager.beginGenerationRun(request.runId, dispatch.sites);
 

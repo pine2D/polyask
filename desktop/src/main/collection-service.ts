@@ -48,19 +48,16 @@ export class CollectionService {
     private readonly now: () => number = Date.now
   ) {}
 
-  beginRun(runId: string, sites: readonly SiteKey[]): void {
+  validateRun(runId: string, sites: readonly SiteKey[]): void {
     if (!runId || runId.length > 128) throw new Error("invalid_run_id");
-    const next = new Set(sites);
-    if (this.activeRun?.runId === runId) {
-      if ([...next].some((site) => !this.activeRun!.sites.has(site))) throw new Error("stale_run");
-      this.activeRun = {
-        runId,
-        sites: this.activeRun.sites,
-        generation: ++this.generation
-      };
-      return;
-    }
-    this.activeRun = { runId, sites: next, generation: ++this.generation };
+    const active = this.activeRun;
+    if (active?.runId === runId && sites.some(site => !active.sites.has(site))) throw new Error("stale_run");
+  }
+
+  beginRun(runId: string, sites: readonly SiteKey[]): void {
+    this.validateRun(runId, sites);
+    const scope = this.activeRun?.runId === runId ? this.activeRun.sites : new Set(sites);
+    this.activeRun = { runId, sites: scope, generation: ++this.generation };
   }
 
   clearRun(): void {

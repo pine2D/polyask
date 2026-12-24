@@ -39,8 +39,10 @@ export function useBroadcastFlow(
   readonly failureCount: number;
   readonly cancelledCount: number;
 } {
-  const [run, setRun] = useState<BroadcastRun | null>(null);
+  const [committed, setRun] = useState<BroadcastRun | null>(null);
   const [activeRequest, setActiveRequest] = useState<BroadcastRequest | null>(null);
+  // 准备期间只显示新请求。若尚未派发就被拒，恢复上一轮及期间收到的迟到确认。
+  const run = activeRequest ? null : committed;
   const [runState, setRunState] = useState<RunState>("idle");
   const state = useRef(new BroadcastFlowState()).current;
   const pendingSubmission = useRef<{ runId: string; accept: () => void } | null>(null);
@@ -80,13 +82,12 @@ export function useBroadcastFlow(
         return completed;
       } catch (error) {
         if (state.isCurrent(operation)) {
-          if (!state.run) {
-            pendingSubmission.current = null;
-            setActiveRequest(null);
-          }
+          pendingSubmission.current = null;
           announce(ipcErrorCode(error) === "cancelled");
         }
         return null;
+      } finally {
+        setActiveRequest(null);
       }
     }, () => setRunState(state.runState));
   };

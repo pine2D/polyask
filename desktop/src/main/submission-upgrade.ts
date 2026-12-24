@@ -60,8 +60,12 @@ export function lateSentResult(target: Pick<SubmissionUpgradeTarget, "getStatuse
  */
 export function cancelSubmissions(statuses: readonly SiteStatus[], questions: QuestionHistoryService, capture?: Pick<QuestionCaptureService, "cancelPreparation">): SiteKey[] {
   capture?.cancelPreparation();
-  const sending = statuses.filter(status => status.phase === "sending").map(status => status.site);
+  const active = statuses.filter(status => status.phase === "sending" || status.submission?.state === "sending");
+  const sending = active.map(status => status.site);
   questions.cancel(sending);
-  questions.holdSubmission(statuses.filter(status => status.submission?.state === "unconfirmed").map(status => status.site));
+  // 准备阶段尚未派发，不能冻结上一轮的迟到证据。页面故障可能遮住 sending，仍以提交记录识别当前轮。
+  const runs = new Set(active.map(status => status.submission?.runId));
+  questions.holdSubmission(statuses.filter(({ submission }) =>
+    submission?.state === "unconfirmed" && runs.has(submission.runId)).map(status => status.site));
   return sending;
 }

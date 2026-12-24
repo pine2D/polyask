@@ -96,6 +96,15 @@ test("only unconfirmed attempts are upgraded, and never after the observation bu
   } finally { late.db.close(); }
 });
 
+test("cancelling a follow-up before dispatch does not suppress the prior run's late confirmation", () => {
+  const f = fixture();
+  try {
+    cancelSubmissions([statusForResult("claude", { ok: false, code: "submit_unconfirmed" }, "run")], f.history);
+    f.accept({ locate: "selector", text: "Late answer" });
+    assert.deepEqual(f.upgrades, ["run:claude"]);
+  } finally { f.db.close(); }
+});
+
 test("cancel, delete and a same-runId retry retire the old attempt's evidence", () => {
   // 生产取消路径：polyask:cancel 只取消 sending 的站；已回包 submit_unconfirmed 的站（phase failed）必须靠 cancelSubmissions 作废迟到确认。
   const cancelled = fixture();

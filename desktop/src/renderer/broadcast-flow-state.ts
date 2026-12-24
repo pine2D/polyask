@@ -39,11 +39,11 @@ export class BroadcastFlowState {
     return this.phase;
   }
 
-  begin(clearRun: boolean): BroadcastOperation | null {
+  begin(newRun: boolean): BroadcastOperation | null {
     if (this.activeGeneration !== null) return null;
     this.generation += 1;
     this.activeGeneration = this.generation;
-    if (clearRun) { this.currentRun = null; this.sent.clear(); }
+    if (newRun) this.sent.clear();
     this.phase = "sending";
     return { generation: this.generation };
   }
@@ -105,11 +105,11 @@ export class BroadcastFlowState {
 
 export async function runWithBroadcastLock<T>(
   state: BroadcastFlowState,
-  clearRun: boolean,
+  newRun: boolean,
   task: (operation: BroadcastOperation) => Promise<T>,
   onSettled: () => void
 ): Promise<T | null> {
-  const operation = state.begin(clearRun);
+  const operation = state.begin(newRun);
   if (!operation) return null;
   try {
     return await task(operation);

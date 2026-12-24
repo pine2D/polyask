@@ -51,6 +51,29 @@ for (const cancelled of [true, false]) test(`rejected preparation releases pendi
     assert.equal(cleared, false);
   } finally { await h.close(); setShellApi(null); }
 });
+test('a rejected follow-up retains prior retries and accepts late evidence without clearing the new draft', async () => {
+  let reject!: (error: Error) => void;
+  setShellApi({ broadcast: (request: BroadcastRequest) => request.text === 'First'
+    ? Promise.resolve([{ site: 'claude', ok: false, code: 'submit_unconfirmed' },
+      { site: 'kimi', ok: false, code: 'inject_failed' }])
+    : new Promise((_, fail) => { reject = fail; }) } as any);
+  const h = await probe();
+  try {
+    await act(async () => { await h.current().send({ text: 'First', tier: null, sites: ['claude', 'kimi'], images: [] }); });
+    const runId = h.current().runId!;
+    let sending!: Promise<unknown>, cleared = false;
+    await act(async () => { sending = h.current().send({ text: 'Next', tier: null, sites: ['gemini'], images: [] },
+      () => { cleared = true; }); });
+    await act(async () => h.current().acceptStatus({ site: 'claude', phase: 'submitted', submission: { runId, state: 'sent' } }));
+    assert.deepEqual(h.current().activeSites, ['gemini']);
+    assert.deepEqual(h.current().retrySites, []);
+    await act(async () => { reject(new Error('operation_busy')); await sending; });
+    assert.equal(h.current().runId, runId);
+    assert.deepEqual(h.current().activeSites, ['claude', 'kimi']);
+    assert.deepEqual(h.current().retrySites, ['kimi']);
+    assert.equal(cleared, false);
+  } finally { await h.close(); setShellApi(null); }
+});
 test('explicit invalidation drops run identity and a late reply cannot restore it', async () => {
   let finish!: (value: SiteRunResult[]) => void;
   setShellApi({ broadcast: () => new Promise(resolve => { finish = resolve; }) } as any);

@@ -46,6 +46,12 @@ test('a stale retry is rejected before preparation; recent-prompt failures never
     events.length = 0;
     await assert.rejects(runBroadcast({ ...request(), sites: ['kimi'] }, services), /stale_run/);
     assert.deepEqual(events, []);
+    const preparation = runBroadcast(request('next', 'Follow-up'), services);
+    f.capture.cancelPreparation();
+    await assert.rejects(preparation, /cancelled/);
+    assert.deepEqual(events, [], 'cancelled preparation dispatched nothing');
+    await collection.collect(['claude'], 'run');
+    await assert.rejects(collection.collect(['claude'], 'next'), /stale_run/);
   } finally { f.close(); }
 });
 test('real cancellation closes status after cancelSubmissions removes history ownership', async () => {

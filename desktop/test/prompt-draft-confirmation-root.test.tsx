@@ -270,7 +270,17 @@ test('production root gates toolbar and commands on unfinished actions and site 
         assert.equal(archivePrompts.at(-1), 'Synthetic active question');
         await emit('open-sites');
       }
+      cancelPreparation = true;
+      await click('.send');
+      cancelPreparation = false;
+      assert.equal(document.querySelector<HTMLTextAreaElement>('textarea[name=prompt]')!.value, 'Next draft');
+      assert.equal(disabled(), 'false', 'a cancelled follow-up must restore comparison');
+      const savedBeforeCancel = capturedSites.length;
+      await click('.compare-trigger');
+      await emit('open-sites');
       await emit('collect-answers');
+      assert.equal(capturedSites.length, savedBeforeCancel + 2);
+      assert.deepEqual(capturedRuns.slice(-2), [sentRun, sentRun]);
       assert.deepEqual(capturedSites.at(-1), opened, 'newly participating sites cannot donate an old answer');
       assert.equal(archivePrompts.at(-1), 'Synthetic active question');
       await click('.send');
@@ -279,10 +289,13 @@ test('production root gates toolbar and commands on unfinished actions and site 
       assert.equal(archivePrompts.at(-1), 'Next draft');
       await scope(three, ['chatgpt']);
       await act(async () => {
-        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, 'All failed');
-        composer.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+        const current = document.querySelector<HTMLTextAreaElement>('textarea[name=prompt]')!;
+        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(current, 'All failed');
+        current.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
       });
+      const previousRun = sentRun;
       await click('.send');
+      assert.notEqual(sentRun, previousRun, 'the all-failed round was dispatched');
       const before = capturedSites.length;
       await emit('collect-answers');
       assert.equal(capturedSites.length, before, 'all failed must not fall back to unverified live pages');
