@@ -1,6 +1,6 @@
 export const TASK_FOLDER_COPY = {
   en: {
-    folderCancelCreate: 'Cancel',
+    folderCancelCreate: 'Cancel new folder',
     folderTargetResult: 'Saved result · {title}', folderTargetDecision: 'Decision card · {title}', folderCreateAndSelect: 'Create & add',
     folderTitle: 'Task folders', folderAll: 'All content', folderUnfiled: 'Unfiled', folderNew: 'New folder', folderRename: 'Rename folder', folderDelete: 'Delete folder', folderName: 'Folder name', folderNameInvalid: 'Enter 1–80 characters (no line breaks or control characters).',
     folderDeleteConfirm: 'Delete this folder? Saved results and decision cards stay in your library and any other folders.', folderMembership: 'Folders', folderMembershipHint: 'Items can belong to multiple folders; results and decision cards are filed independently.', folderEmpty: 'Nothing in this folder yet.', folderNoFolders: 'No folders yet; create one to file items.', folderFailed: 'Could not save folder change.', folderLoadFailed: 'Could not load folders.', folderSaved: 'Folders updated', folderSearch: 'Search here', folderKind: 'Type', folderResults: 'Saved results', folderBackList: 'Back to list', folderBackNavigation: 'Back to folders', folderManage: 'Folder actions',

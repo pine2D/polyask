@@ -17,11 +17,12 @@ function check(value, message) { if (!value) throw Error(message); }
 async function click(window, expression) {
   await wait(window, `!!(${expression}) && !(${expression}).disabled`, "enabled target");
   await read(window, `(${expression}).scrollIntoView({block:'center',inline:'nearest'})`);
-  const point = await read(window, `(()=>{const r=(${expression}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,width:r.width,height:r.height}})()`);
-  check(point.width >= 24 && point.height >= 24, "reset native target must be visible and at least 24px");
+  const point = await read(window, `(()=>{const r=(${expression}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),width:r.width,height:r.height}})()`);
+  check(point.width >= 24 && point.height >= 24, `reset native target must be visible and at least 24px, got ${point.width}×${point.height} for ${expression}`);
+  check(await read(window, `(${expression}).contains(document.elementFromPoint(${point.x}, ${point.y}))`), "reset target is not covered");
   window.focus(); await wait(window, "document.hasFocus()", "native window focus");
   for (const type of ["mouseDown", "mouseUp"]) window.webContents.sendInputEvent({ type, button: "left", clickCount: 1,
-    x: Math.round(point.x), y: Math.round(point.y) });
+    x: point.x, y: point.y });
 }
 async function key(window, keyCode, modifiers = []) {
   await read(window, "window.resetKeyUpTrusted=false");
@@ -56,7 +57,7 @@ async function resetFlow(window) {
     check(await read(window, '!document.querySelector(".command-palette,.archive-workspace,.question-history")'), `pending ${command} cannot open another root surface`);
   }
   await read(window, "window.localDataResetFixture.finishReset()");
-  await wait(window, 'window.localDataResetFixture.result().resets===1&&!document.querySelector(".confirm-dialog")&&!document.querySelector(".settings-workspace .panel-close").disabled', "explicit reset complete releases the root gate");
+  await wait(window, 'window.localDataResetFixture.result().resets===1&&!document.querySelector(".confirm-dialog")&&document.querySelector(".settings-workspace .panel-close")?.disabled===false', "explicit reset complete releases the root gate");
   await click(window, 'document.querySelector(".settings-workspace .panel-close")');
   await wait(window, '!document.querySelector(".settings-workspace")', "settings closed");
   check(await read(window, 'document.querySelector("textarea[name=prompt]").value===""'), "reset clears old text");

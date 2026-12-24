@@ -7,17 +7,10 @@
   grid-template-rows: 40px minmax(0, 1fr) auto; background: var(--plat-g400);
 }
 .settings-toolbar {
+  --target-size: 26px;
   padding: 5px 14px; display: flex; align-items: center; justify-content: space-between;
   border-bottom: 1px solid var(--plat-ink); background: var(--plat-g300); box-shadow: var(--plat-strip-bevel);
 }
-.settings-toolbar button {
-  width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
-  border: 1px solid var(--plat-ink); border-radius: 3px;
-  color: var(--text); background: var(--plat-g300); box-shadow: var(--plat-btn-bevel);
-}
-.settings-toolbar button:hover:not(:disabled, :active) { background: var(--plat-g200); }
-.settings-toolbar button:active:not(:disabled) { color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: var(--plat-btn-bevel-pressed); }
-.settings-toolbar button:disabled { opacity: .45; box-shadow: none; }
 .settings-product { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 .settings-product strong { font-size: 14px; font-weight: 700; }
 .settings-product span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }

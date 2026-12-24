@@ -26,7 +26,8 @@ export function FolderMembershipDialog({ copy, target, targetTitle, folders, onC
   const [nameAttempt, setNameAttempt] = useState(0);
   const pending = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
-  const newFolderFocus = useRef<string | null>(null);
+  const newFolderButton = useRef<HTMLButtonElement>(null);
+  const newFolderFocus = useRef<TaskFolder | 'trigger' | null>(null);
   const choices = useRef<HTMLDivElement>(null);
   const nameId = useId();
   const nameInvalid = nameAttempt > 0 && !validFolderName(name);
@@ -41,11 +42,18 @@ export function FolderMembershipDialog({ copy, target, targetTitle, folders, onC
   }, [target.id, target.kind, retry, copy.folderLoadFailed]);
   useEffect(() => { if (creating) nameInput.current?.focus(); }, [creating, nameAttempt]);
   useEffect(() => {
-    if (!newFolderFocus.current) return;
+    const focus = newFolderFocus.current;
+    if (!focus) return;
+    newFolderFocus.current = null;
+    if (focus === 'trigger') { newFolderButton.current?.focus(); return; }
     const checkbox = [...(choices.current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])]
-      .find(input => input.dataset.folderId === newFolderFocus.current);
-    checkbox?.focus(); newFolderFocus.current = null;
-  }, [created]);
+      .find(input => input.dataset.folderId === focus.id);
+    checkbox?.focus();
+  }, [creating, created]);
+  const cancelCreate = () => {
+    newFolderFocus.current = 'trigger';
+    setCreating(false); setNameAttempt(0); setMessage('');
+  };
   const save = async () => {
     if (!original || pending.current) return;
     const finishFocus = rememberFocus();
@@ -63,7 +71,7 @@ export function FolderMembershipDialog({ copy, target, targetTitle, folders, onC
     pending.current = true; setBusy(true); setMessage('');
     try {
       const folder = await shell.createFolder(name.trim());
-      newFolderFocus.current = folder.id;
+      newFolderFocus.current = folder;
       setCreated(items => [...items, folder]); setSelected(ids => [...new Set([...ids, folder.id])]);
       onCreated?.(folder);
       setQuery(''); setCreating(false); setName(''); setNameAttempt(0);
@@ -81,9 +89,9 @@ export function FolderMembershipDialog({ copy, target, targetTitle, folders, onC
         aria-invalid={nameInvalid || undefined} aria-describedby={`${nameId}-count${nameInvalid ? ` ${nameId}-error` : ''}`} onChange={event => setName(event.target.value)} />
       <p id={`${nameId}-count`} className="archive-field-hint">{[...name.trim()].length} / 80</p>
       {nameInvalid ? <p id={`${nameId}-error`} className="archive-field-errors">{copy.folderNameInvalid}</p> : null}
-      <div className="confirm-actions"><button type="button" disabled={busy} onClick={() => setCreating(false)}>{copy.folderCancelCreate}</button>
+      <div className="confirm-actions"><button type="button" disabled={busy} onClick={cancelCreate}>{copy.folderCancelCreate}</button>
         <button type="submit" data-action="create-folder" disabled={busy}>{busy ? copy.librarySaving : copy.folderCreateAndSelect}</button></div>
-    </form> : <button type="button" disabled={!original || busy} onClick={() => { setCreating(true); setMessage(''); }}>{copy.folderNew}</button>}
+    </form> : <button ref={newFolderButton} type="button" disabled={!original || busy} onClick={() => { setCreating(true); setMessage(''); }}>{copy.folderNew}</button>}
     <p role="status">{message}</p><div className="confirm-actions"><button disabled={busy} onClick={onCancel}>{copy.cancel}</button><button data-action="save-memberships" className="primary" disabled={!original || busy || creating} onClick={() => void save()}>{copy.decisionSave}</button></div>
   </FolderModal>;
 }

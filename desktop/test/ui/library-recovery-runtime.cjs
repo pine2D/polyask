@@ -107,6 +107,11 @@ app.whenReady().then(async () => {
     await type('[name=folder-membership-name]', 'Reviewed folder');
     const labels = await js('({inner:document.querySelector(".folder-create-form button[type=button]").textContent,expected:window.recoveryFixture.copy.folderCancelCreate,outer:[...document.querySelectorAll(".folder-modal button")].filter(node=>node.textContent===window.recoveryFixture.copy.cancel).length})');
     check(labels.inner === labels.expected && labels.outer === 2, 'nested cancellation names');
+    await click('.folder-create-form button[type=button]');
+    await until('!!document.querySelector(".folder-modal") && !document.querySelector(".folder-create-form")', 'cancel only new folder');
+    check(await js('document.activeElement?.textContent===window.recoveryFixture.copy.folderNew'), 'cancel returns focus to new folder');
+    await click(await label('folderNew', "document.querySelector('.folder-modal')"));
+    check(await js('document.querySelector("[name=folder-membership-name]").value==="Reviewed folder"'), 'reopening retains the name');
     state.step = 'create'; await activate('[data-action=create-folder]'); await retry('[data-action=create-folder]', '.folder-modal [role=status]');
     check(await js('document.querySelector("[name=folder-membership-name]").value==="Reviewed folder"'), 'folder name retained');
     finish('create-focus'); await snapshot(`${state.scenario}-create-failure`);
