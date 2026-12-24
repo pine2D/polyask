@@ -7,8 +7,8 @@ import { QuestionCaptureService } from "../src/main/question-capture-service";
 import { QuestionHistoryService, SEAL_QUIET_MS } from "../src/main/question-history-service";
 import type { ViewManager } from "../src/main/view-manager";
 import type { SiteKey } from "../src/shared/contracts";
-import type { HistorySnapshot } from "../src/shared/question-capture";
-import { isStoredQuestionAnswer } from "../src/shared/question-history";
+import { normalizeHistorySnapshot, type HistorySnapshot } from "../src/shared/question-capture";
+import { isStoredQuestionAnswer, QUESTION_ANSWER_LIMIT } from "../src/shared/question-history";
 
 const request = (runId: string, text = "Question") => ({ runId, sites: ["claude"] as SiteKey[], text, tier: null, images: [] });
 function fixture(runId = "run-a") {
@@ -26,6 +26,31 @@ function fixture(runId = "run-a") {
   };
   return { db, history, q, token, advance, settle, answer: () => db.questions.answers(q.id).at(-1)! };
 }
+
+test("capture limits count whole Unicode code points and signal only actual clipping", () => {
+  const text = "a".repeat(QUESTION_ANSWER_LIMIT - 1) + "🌙";
+  for (const suffix of ["", "b"]) {
+    const snapshot = normalizeHistorySnapshot({ token: "t", owned: true, text: text + suffix }, "t");
+    assert.equal(snapshot.text === text, true);
+    assert.equal(snapshot.truncated, !!suffix);
+  }
+});
+
+test("truncation follows the saved body even when its prefix is unchanged or a later snapshot is empty", () => {
+  const { db, history, token, answer } = fixture();
+  try {
+    history.result("run-a", { site: "claude", ok: true }, token);
+    const snapshot = { token, owned: true, generation: "generating" } as const;
+    history.accept("claude", { ...snapshot, text: "Prefix" });
+    history.accept("claude", { ...snapshot, text: "Prefix", truncated: true });
+    assert.equal(answer().truncated, true);
+    history.accept("claude", { ...snapshot, text: null, captureCode: "answer_pending" });
+    assert.equal(answer().truncated, true);
+    assert.equal(answer().answerMarkdown, "Prefix");
+    history.accept("claude", { ...snapshot, text: "Prefix" });
+    assert.equal(answer().truncated, false);
+  } finally { db.close(); }
+});
 
 test("monitor-confirmed completion seals an owned answer that stays unchanged across the quiet window", () => {
   const { db, history, token, advance, answer } = fixture();

@@ -19,6 +19,32 @@ function fixture() {
   return { db, history, q, token: history.token("claude")! };
 }
 
+test("handoff reads all departing sites within one budget, sharing simultaneous reads", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const db = DesktopDatabase.open(":memory:");
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => "test-device" });
+  const sites = ["claude", "kimi", "gemini"] as const;
+  const q = history.begin({ runId: "run", sites, text: "Question", tier: null, images: [] })!;
+  for (const site of sites) history.result("run", { site, ok: true }, history.token(site));
+  const pending = deferredSnapshot();
+  const reads: string[] = [];
+  const capture = new QuestionCaptureService(history, async (site, token) => {
+    reads.push(site);
+    if (site !== "gemini") await pending.promise;
+    return { token, owned: true, text: site };
+  });
+  try {
+    const leaving = capture.handoff(sites, 5000);
+    const joining = capture.flush(["kimi"]);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(2500);
+    await Promise.all([leaving, joining]);
+    history.cancel(sites);
+    assert.deepEqual(reads, sites);
+    assert.equal(db.questions.answers(q.id).find(a => a.site === "gemini")?.answerMarkdown, "gemini");
+  } finally { capture.dispose(); pending.resolve({ token: "", owned: false }); db.close(); }
+});
+
 test("navigation flush waits for the active capture before the caller seals the answer", async () => {
   const { db, history, q, token } = fixture();
   const pending = deferredSnapshot();
@@ -35,6 +61,53 @@ test("navigation flush waits for the active capture before the caller seals the 
     assert.equal(db.questions.answers(q.id)[0].answerMarkdown, "Final captured text");
     assert.equal(reads, 1, "joining a capture must not start an overlapping probe");
   } finally { capture.dispose(); pending.resolve({ token, owned: false }); db.close(); }
+});
+
+test("a nearly expired background probe cannot consume the retry's fresh evidence window", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const { db, history, q, token } = fixture();
+  const pending = deferredSnapshot();
+  const deadlines: number[] = [];
+  const capture = new QuestionCaptureService(history, async (_site, _token, until) => {
+    deadlines.push(until);
+    if (deadlines.length === 1) return pending.promise;
+    return { token, owned: true, text: "Late answer", locate: "selector" };
+  });
+  try {
+    const poll = capture.tick();
+    t.mock.timers.tick(2450);
+    const flush = capture.flush(["claude"]);
+    t.mock.timers.tick(50);
+    pending.resolve({ token, owned: false });
+    await Promise.all([poll, flush]);
+    assert.deepEqual(deadlines, [3500, 5950]);
+    assert.equal(db.questions.answers(q.id)[0].answerMarkdown, "Late answer");
+  } finally { capture.dispose(); db.close(); }
+});
+
+test("handoff obtains a fresh candidate when completion arrives during a background read", async () => {
+  const { db, history, token } = fixture();
+  const pending = deferredSnapshot();
+  const slow = deferredSnapshot();
+  const other = history.begin({ runId: "other", sites: ["kimi"], text: "Slow", tier: null, images: [] })!;
+  history.result("other", { site: "kimi", ok: true }, history.token("kimi"));
+  const capture = new QuestionCaptureService(history, async (site, current) => {
+    if (site === "kimi") return slow.promise;
+    if (!reads++) return pending.promise;
+    return { token: current, owned: true, text: "Final" };
+  });
+  let reads = 0;
+  try {
+    const poll = capture.tick();
+    capture.complete("test-run", "claude");
+    const flush = capture.flush(["claude"]);
+    pending.resolve({ token, owned: true, text: "Before completion" });
+    await flush;
+    assert.notEqual(history.handoffDelay(["claude"]), null);
+    assert.equal(db.questions.answers(other.id)[0].answerMarkdown, null);
+    slow.resolve({ token: history.token("kimi")!, owned: false });
+    await poll;
+  } finally { capture.dispose(); slow.resolve({ token: "", owned: false }); db.close(); }
 });
 
 test("starting another broadcast preserves an in-flight final snapshot before changing its token", async () => {

@@ -8,6 +8,26 @@ const request = (sites: readonly SiteKey[] = ['claude', 'kimi']) => ({ runId: 'r
   text: 'Synthetic progress question', tier: null, images: [] });
 // Optional lookup lets the first regression express missing UI evidence without an import/type failure.
 const progress = (history: QuestionHistoryService) => (history as any).getRunProgress?.('run-a') ?? null;
+test('stable and growing answers save changes without rereading unchanged run metadata', t => {
+  const db = DesktopDatabase.open(':memory:');
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => 'local' });
+  try {
+    const question = history.begin(request())!;
+    const token = history.token('claude')!;
+    history.result('run-a', { site: 'claude', ok: true }, token);
+    const reads = t.mock.method(db.questions, 'runAnswerProgress');
+    const events: boolean[] = [];
+    history.setProgressHandler(p => events.push(p.answers.find(a => a.site === 'claude')!.truncated));
+    const partial = { token, owned: true, text: 'A', generation: 'generating' } as const;
+    history.accept('claude', partial);
+    history.accept('claude', partial);
+    history.accept('claude', { ...partial, text: 'AB' });
+    assert.equal(db.questions.answers(question.id).find(a => a.site === 'claude')?.answerMarkdown, 'AB');
+    assert.equal(reads.mock.callCount(), 1);
+    history.accept('claude', { ...partial, text: 'AB', truncated: true });
+    assert.deepEqual(events, [false, true]);
+  } finally { db.close(); }
+});
 test('run progress uses latest attempts and returns finite metadata without saved text or URLs', () => {
   const db = DesktopDatabase.open(':memory:');
   const history = new QuestionHistoryService(db.questions, { deviceId: () => 'local' });

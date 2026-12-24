@@ -45,10 +45,13 @@ export function normalizeHistorySnapshot(value: unknown, token: string): History
   if (!v.owned) return { ...empty, ...reason, ended: v.ended === true,
     generation: v.ended !== true && v.generation === "generating" ? "generating" : null, ...slow };
   if (v.text != null && typeof v.text !== "string") return empty;
-  const points = typeof v.text === "string" ? [...v.text] : [];
-  return { token, owned: true, text: points.slice(0, QUESTION_ANSWER_LIMIT).join("") || null,
+  const text = typeof v.text === "string" ? v.text : "";
+  // UTF-16 长度不超过上限时，码点数必然也未超限。
+  const points = text.length > QUESTION_ANSWER_LIMIT ? [...text] : null;
+  const clipped = points && points.length > QUESTION_ANSWER_LIMIT;
+  return { token, owned: true, text: clipped ? points.slice(0, QUESTION_ANSWER_LIMIT).join("") : text || null,
     url: typeof v.url === "string" && v.url.length <= 4096 ? v.url : null,
     generation: ["idle", "generating", "complete"].includes(String(v.generation)) ? v.generation as GenerationState : null,
-    ended: v.ended === true, truncated: points.length > QUESTION_ANSWER_LIMIT || v.truncated === true,
+    ended: v.ended === true, truncated: !!clipped || v.truncated === true,
     ...(isCaptureLocate(v.locate) ? { locate: v.locate } : {}), ...reason, ...slow };
 }

@@ -63,8 +63,12 @@ export class QuestionHistoryService {
     entry.confirmedAt = null; entry.candidate = null;
     if (confirmed) { try { this.reportResumed?.(entry.runId, site); } catch { /* Saving must never break monitoring. */ } }
   }
-  private guarded<T>(action: () => T, fallback: T): T {
-    try { const value = action(); this.progress.publish(); return value; }
+  private guarded<T>(action: () => T, fallback: T, shouldPublish?: (value: T) => boolean): T {
+    try {
+      const value = action();
+      if (!shouldPublish || shouldPublish(value)) this.progress.publish();
+      return value;
+    }
     catch { this.progress.failed(); try { this.options.onFailure?.(); this.reportFailure?.(); } catch { /* Saving must never break sending. */ } return fallback; }
   }
   begin(request: BroadcastRequest): QuestionRecord | null {
@@ -195,9 +199,9 @@ export class QuestionHistoryService {
   accept(site: SiteKey, snapshot: HistorySnapshot, mark?: ReadMark): void {
     this.guarded(() => {
       const e = this.active.get(site);
-      if (!e || e.token !== snapshot.token || !e.ready) return;
+      if (!e || e.token !== snapshot.token || !e.ready) return false;
       const current = this.current(site);
-      if (!current) return;
+      if (!current) return true;
       const now = Math.max(this.now(), current.updatedAt + 1);
       const v = normalizeHistorySnapshot(snapshot, e.token);
       if (v.captureCode && v.captureCode !== current.captureCode) { try { this.options.onReason?.(site, v.captureCode); } catch { /* Diagnostics only. */ } }
@@ -213,22 +217,23 @@ export class QuestionHistoryService {
         } else if (v.captureCode && v.captureCode !== current.captureCode) {
           this.repository.putAnswer({ ...current, updatedAt: now, captureCode: v.captureCode });
         }
-        return;
+        return !!v.ended || now >= e.deadline;
       }
       if (v.locate && !e.located) { e.located = true; try { this.options.onLocate?.(site, v.locate); } catch { /* Diagnostics only. */ } }
-      const truncated = v.truncated ?? current.truncated;
+      const body = v.text?.trim() ? v.text : null;
+      const truncated = body ? !!v.truncated : current.truncated;
       // 确认后又见生成中 = 证据被推翻，不再据此封存。已结束（冻结）的快照不知道冻结时刻，不算「确认之后」的正文。
       if (v.generation === "generating") this.revoke(site, e);
       // 没带读序号的快照来历不明，按确认前在途处理（fail-closed）。
       const fresh = e.confirmedAt !== null && mark !== undefined && mark.seq > e.confirmedAt;
-      const settled = fresh && !v.ended && v.generation !== "generating" && !!v.text?.trim() && !truncated;
+      const settled = fresh && !v.ended && v.generation !== "generating" && !!body && !truncated;
       let complete = false;
       const candidate = e.candidate;
       if (settled && candidate && candidate.text === v.text) complete = mark!.at - candidate.at >= SEAL_QUIET_MS;
       else if (settled) e.candidate = { text: v.text!, at: now };
       else if (fresh) e.candidate = null;
       const sealed = complete || !!v.ended || now >= e.deadline;
-      const text = v.text?.trim() ? v.text : current.answerMarkdown;
+      const text = body ?? current.answerMarkdown;
       const capture = complete ? "complete" : text ? (v.generation === "generating" || truncated ? "partial" : "unknown") : sealed ? "unavailable" : "waiting";
       const conversationUrl = v.url ? this.options.safeUrl?.(site, v.url) ?? null : current.conversationUrl;
       // 迟到确认只升不降：与页内 history.submitted() 同一判据——本次 token 归属成功且不是原文锚点（锚点按本次原文找节点，循环论证）。
@@ -239,8 +244,11 @@ export class QuestionHistoryService {
       const captureCode = complete ? null : now >= e.deadline ? "capture_expired" : v.captureCode ?? (text && !fresh ? "completion_unconfirmed" : current.captureCode);
       const next: QuestionAnswerRecord = { ...current, answerMarkdown: text, conversationUrl, capture, captureCode,
         ...(upgraded ? { submission: "submitted" as const, submissionCode: e.tierUnconfirmed ? "tier_unconfirmed" : null } : {}),
-        capturedAt: v.text ? now : current.capturedAt, truncated, sealedAt: sealed ? now : null, updatedAt: now };
-      if (upgraded || captureCode !== current.captureCode || text !== current.answerMarkdown || capture !== current.capture || conversationUrl !== current.conversationUrl || sealed) {
+        capturedAt: body ? now : current.capturedAt, truncated, sealedAt: sealed ? now : null, updatedAt: now };
+      // runAnswerProgress 只展示有无正文，不需要每个字都重新读取全部站点。
+      const progressChanged = upgraded || sealed || capture !== current.capture || truncated !== current.truncated
+        || !!text !== !!current.answerMarkdown;
+      if (progressChanged || captureCode !== current.captureCode || text !== current.answerMarkdown || conversationUrl !== current.conversationUrl) {
         this.repository.putAnswer(next, true, upgraded || sealed || !current.answerMarkdown ? 0 : now + 30_000);
       }
       if (upgraded) { try { this.reportSubmitted?.(e.runId, site); } catch { /* Status display must never break saving. */ } }
@@ -249,7 +257,8 @@ export class QuestionHistoryService {
         this.releasableSites.set(site, this.repository.lifecycle);
         this.active.delete(site);
       }
-    }, undefined);
+      return progressChanged;
+    }, false, changed => changed);
   }
   /** 用户取消：这些站当前尝试的迟到确认作废（采集照常，只是不再从「提交未确认」升为已发送）。 */
   holdSubmission(sites: readonly SiteKey[]): void {

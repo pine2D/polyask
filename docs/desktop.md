@@ -67,6 +67,7 @@
 - **`deadline` 是绝对时间戳**，在 `broadcast.ts` 一次算出（`now() + max(1, timeoutMs)`）并原样放进每站命令，全链路透传、只读不重算。循环等待与 ≥1s 的固定等待一律夹取。
 - 辅助综合通过独立的 `synthesis-` 本轮标识建立页内提交确认，完成监控不改群发计数。
 - `main/broadcast.ts` 定义纯文本和带图预算。`runBroadcast` 按图片数量选取总预算，`prepareRun` 扣除旧轮采集时间后将剩余预算交给派发。辅助综合只引用纯文本预算，并使用自己的协调器。
+- 常规历史采集最多两站并行。开轮、重试或导航前，只并行复读即将替换的站（最多九站），复用同一尝试的在途读取，共享 2.5 秒上限。已有完成候选仍须等静默期并重新核对。正文变化照常保存，只有提交、采集阶段、有无正文、截断或封存状态变化才重读整轮进度。
 - **epoch 取消**：`BroadcastCoordinator` 每次 `send` 自增 `epoch` 并换一个 `AbortController`；`cancel()` 自增 epoch 并 abort。每个 `await` 之后都核对 epoch，不一致立刻返回 `cancelled`。新写的长流程照此办理。
 - **可重试码只有两个**：`RETRIABLE = {composer_not_found, not_ready}`——只有它们代表「还没开始提交」，可在同一 deadline 内等 `min(500, 剩余)` 后重投。其它任何码（含新增的）默认不可重试。
 - **提交不确定 ≠ 可以重发**：`submit_unconfirmed` 走只读确认窗（下表），确认「已提交」返回成功；确认「未提交」也**只有在开关打开时**才允许自动重发一次。开关 `POLYASK_KIMI_RESUBMIT` 是 `broadcast.ts` 的模块常量，**当前为 `false`**，不是设置项——用户不该有能力打开一条尚未真机验证的自动重发路径。测试必须显式传 `resubmit`。

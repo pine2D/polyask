@@ -15,7 +15,8 @@ export class QuestionCaptureService {
   private preparationEpoch = 0;
   private running: Promise<void> | null = null;
   private rush = false;
-  private observed = new Set<string>();
+  private readonly inFlight = new Map<string, { work: Promise<boolean>; completedDuringRead: boolean }>();
+  private queue: { site: SiteKey; token: string }[] = [];
   constructor(private readonly questions: QuestionHistoryService,
     private readonly read: (site: SiteKey, token: string, deadline: number) => Promise<HistorySnapshot>,
     private readonly afterPoll: () => void = () => {}) {}
@@ -25,7 +26,7 @@ export class QuestionCaptureService {
     this.timer.unref();
   }
   /**
-   * 开轮前先把上一轮在采的站读完一遍。这次 flush 可能凭归属快照把同 runId 重试里的「提交未确认」站升为已发送：
+   * 开轮前先把即将换轮的站读完一遍。这次 flush 可能凭归属快照把同 runId 重试里的「提交未确认」站升为已发送：
    * settled 认出这样的站，它们不再开新尝试、也不得派发（dispatch 里剔除），直接以 settled 结果回给渲染层。
    */
   async prepareRun(request: BroadcastRequest, budgetMs: number,
@@ -34,7 +35,7 @@ export class QuestionCaptureService {
     const lifecycle = this.questions.repository.lifecycle, epoch = this.epoch;
     const preparation = this.preparationEpoch;
     const current = () => epoch === this.epoch && preparation === this.preparationEpoch && this.questions.repository.lifecycle === lifecycle;
-    await this.flush(this.questions.targets().map(entry => entry.site), deadline);
+    await this.flush(request.sites, deadline);
     if (!current()) throw new Error("cancelled");
     await this.awaitCandidates(request.sites, deadline, current);
     if (!current()) throw new Error("cancelled");
@@ -71,31 +72,41 @@ export class QuestionCaptureService {
   }
   async flush(sites: readonly SiteKey[], until = Infinity): Promise<void> {
     const deadline = Math.min(until, Date.now() + 2_500);
-    const pending = this.running, observed = this.observed, epoch = this.epoch;
+    const targets = this.questions.targets().filter(entry => sites.includes(entry.site));
+    if (!targets.length || Date.now() >= deadline) return;
+    // 即将离开的页共用一次预算。直接接管队列中的目标，复用同一尝试的在途读，不能排在两个慢站之后。
+    this.queue = this.queue.filter(entry => !sites.includes(entry.site));
+    const epoch = this.epoch;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const capture = async () => {
-      if (pending) await pending;
-      if (epoch !== this.epoch || Date.now() >= deadline) return;
-      const missing = this.questions.targets().filter(e => sites.includes(e.site) && (!pending || !observed.has(e.token)));
-      if (missing.length) await this.tick(deadline, missing.map(e => e.site));
-    };
     try {
-      // Join the current poll: returning early would let navigation seal the
-      // answer before its in-flight body is accepted. A stuck probe cannot hold
-      // navigation indefinitely; the caller seals outstanding captures at 2.5s.
       await Promise.race([
-        capture(),
+        Promise.all(targets.map(async entry => {
+          const joining = this.inFlight.has(entry.token);
+          const read = this.readOnce(entry, epoch, deadline);
+          const owned = await read.work;
+          // 旧读可能早已临近超时，或开始于完成信号之前。仅在原交接预算内串行补读一次。
+          if ((read.completedDuringRead || (joining && !owned)) && epoch === this.epoch
+            && Date.now() < deadline && this.questions.token(entry.site) === entry.token) {
+            await this.readOnce(entry, epoch, deadline).work;
+          }
+        })),
         new Promise<void>(resolve => { timer = setTimeout(resolve, Math.max(0, deadline - Date.now())); })
       ]);
-    } finally { if (timer) clearTimeout(timer); }
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (epoch === this.epoch) {
+        if (this.questions.targets().length) this.start(this.nextDelay());
+        this.afterPoll();
+      }
+    }
   }
-  async tick(deadline = Infinity, sites?: readonly SiteKey[]): Promise<void> {
+  async tick(): Promise<void> {
     if (this.running) return this.running;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const epoch = this.epoch;
-    this.observed = new Set();
-    this.running = this.poll(epoch, deadline, this.observed, sites);
+    this.queue = this.questions.targets();
+    this.running = this.poll(epoch);
     try {
       await this.running;
     } finally {
@@ -107,19 +118,27 @@ export class QuestionCaptureService {
       }
     }
   }
-  private async poll(epoch: number, deadline: number, observed: Set<string>, sites?: readonly SiteKey[]): Promise<void> {
-    const queue = this.questions.targets().filter(e => !sites || sites.includes(e.site));
+  private readOnce({ site, token }: { site: SiteKey; token: string }, epoch: number, deadline: number) {
+    const pending = this.inFlight.get(token);
+    if (pending) return pending;
+    const mark = this.questions.readMark();
+    const capture = async () => {
+      let snapshot: HistorySnapshot;
+      try { snapshot = await this.read(site, token, deadline); }
+      catch { snapshot = { token, owned: false }; }
+      if (epoch === this.epoch) this.questions.accept(site, snapshot, mark);
+      return snapshot.token === token && snapshot.owned;
+    };
+    const read = { work: capture().finally(() => this.inFlight.delete(token)), completedDuringRead: false };
+    this.inFlight.set(token, read);
+    return read;
+  }
+  private async poll(epoch: number): Promise<void> {
     const worker = async () => {
-      while (queue.length && epoch === this.epoch && Date.now() < deadline) {
-        const entry = queue.shift()!;
-        const mark = this.questions.readMark();
-        try {
-          const result = await this.read(entry.site, entry.token, Math.min(deadline, Date.now() + 2_500));
-          if (epoch === this.epoch) this.questions.accept(entry.site, result, mark);
-        } catch {
-          if (epoch === this.epoch) this.questions.accept(entry.site, { token: entry.token, owned: false }, mark);
-        }
-        observed.add(entry.token);
+      while (this.queue.length && epoch === this.epoch) {
+        const entry = this.queue.shift()!;
+        if (this.questions.token(entry.site) !== entry.token) continue;
+        await this.readOnce(entry, epoch, Date.now() + 2_500).work;
       }
     };
     await Promise.all([worker(), worker()]);
@@ -136,6 +155,8 @@ export class QuestionCaptureService {
    */
   complete(runId: string, site: SiteKey): void {
     if (!this.questions.complete(runId, site)) return;
+    const read = this.inFlight.get(this.questions.token(site)!);
+    if (read) read.completedDuringRead = true;
     if (this.running) this.rush = true; else void this.tick();
   }
   // 取消尚未派发的新轮，不停止前轮已经发出的回答采集。

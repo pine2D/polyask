@@ -280,6 +280,44 @@ test("a same-runId retry whose capture flush upgrades the site never dispatches 
   } finally { capture.dispose(); db.close(); }
 });
 
+for (const polling of [false, true]) test(`slow siblings cannot hide late evidence during retry (polling=${polling})`, async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  const db = DesktopDatabase.open(':memory:');
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => 'local' });
+  const fake = fakeManager(null, () => ({ token: '', owned: false }));
+  let resume!: () => void;
+  const slow = new Promise<void>(resolve => { resume = resolve; });
+  const reads: SiteKey[] = [];
+  const capture = new QuestionCaptureService(history, async (site, token) => {
+    reads.push(site);
+    if (site !== 'claude') await slow;
+    return { token, owned: true, locate: 'selector', text: site + ' answer' };
+  });
+  history.setSubmissionHandler((id, site) => { upgradeSubmission(fake.manager, id, site); });
+  let poll: Promise<void> | undefined;
+  try {
+    const q = history.begin({ ...request(), sites: ['kimi', 'gemini', 'claude'] })!;
+    for (const site of ['kimi', 'gemini'] as const) history.result('run', { site, ok: true }, history.token(site));
+    const token = history.token('claude')!;
+    history.result('run', { site: 'claude', ok: false, code: 'submit_unconfirmed' }, token);
+    fake.manager.markStatus(statusForResult('claude', { ok: false, code: 'submit_unconfirmed' }, 'run'));
+    if (polling) poll = capture.tick();
+    const retry = capture.prepareRun(request(), 44_000, lateSentResult(fake.manager, 'run'));
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(2500);
+    const prepared = await retry;
+    assert.deepEqual(prepared.dispatch.sites, [], 'no second dispatch');
+    assert.equal(prepared.remaining, 44_000, 'unrelated pages must not consume the handoff budget');
+    assert.equal(history.token('claude'), token);
+    assert.equal(db.questions.answers(q.id).find(a => a.site === 'claude')?.answerMarkdown, 'claude answer');
+    if (!polling) assert.deepEqual(reads, ['claude']);
+    resume();
+    await poll;
+    assert.equal(reads.filter(site => site === 'claude').length, 1);
+    assert.equal(history.targets().length, 3);
+  } finally { resume(); await poll; capture.dispose(); db.close(); }
+});
+
 test("a retry whose flush finds no evidence still resends only through the normal user-retry path", async () => {
   const db = DesktopDatabase.open(":memory:");
   const history = new QuestionHistoryService(db.questions, { deviceId: () => "local" });
