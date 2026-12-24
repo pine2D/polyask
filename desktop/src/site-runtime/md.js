@@ -223,6 +223,8 @@
   }
   S.toMarkdown = function (root) {
     if (!root) return "";
+    const parts = S.mdHead.chatglmParts(root);
+    if (parts) return parts.map(S.toMarkdown).filter(Boolean).join("\n\n");
     pendingLang = ""; pad = ""; mdRoot = root;
     let rendered;
     // 根只在遍历期间用于引用判定；成功或异常后都不能持有已脱离页面的回答树。

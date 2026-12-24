@@ -29,6 +29,15 @@
   function checkRoute(e, turn) {
     const current = route();
     if (e.routeId && e.routeId !== current.id) {
+      // 智谱首问只允许同槽替换到正式地址。节点和消息身份都得保留，同文不能证明是本轮。
+      if (e.canMigrate && !e.migrated && /^https:\/\/chatglm\.cn\/chat\/general\/[a-zA-Z0-9_-]{36}$/.test(e.routeId)
+        && /^https:\/\/chatglm\.cn\/chat\/general\/[a-f0-9]{24}$/.test(current.id) && e.boundSlot && slot() === e.boundSlot
+        && e.user?.isConnected && e.user === turn?.user && e.userKey && e.userKey === turn.userKey
+        && turn.userCount === 1 && matchesPrompt(turn, e) && Date.now() - e.boundAt <= 10_000
+        && (!e.answer || (turn.answer && same(e.answerRoot, e.answerKey, turn.answerRoot || turn.answer, turn.answerKey)))) {
+        e.routeId = current.id; e.migrated = true;
+        return true;
+      }
       // Kimi replaces its first optimistic chat URL before the server answer, and in the same batch
       // replaces the optimistic user node (2026-10-03). One migration is allowed for the first turn of an
       // empty conversation with no answer yet: the same connected user, or a disconnected one replaced by a
@@ -123,7 +132,7 @@
     }
     e.captureCode = null;
     const currentRoute = route();
-    if (!e.routeId && !currentRoute.home) e.routeId = currentRoute.id;
+    if (!e.routeId && !currentRoute.home) { e.routeId = currentRoute.id; e.boundSlot = slot(); }
     if (!e.routeId && currentRoute.local && !e.localId) { e.localId = currentRoute.id; e.localSlot = slot(); }
     return true;
   }
@@ -221,7 +230,7 @@
         locate.anchor = !baseline?.user && route().home && !(Number(options?.images) > 0);
         const current = entry = { token, text: normalize(text), baseline, locate, user: null, answer: null, userKey: null,
           answerKey: null, routeId: route().home ? null : route().id,
-          canMigrate: /^(?:www\.)?kimi\.com$/.test(location.hostname) && route().home && !baseline?.user,
+          canMigrate: /^(?:(?:www\.)?kimi\.com|chatglm\.cn)$/.test(location.hostname) && route().home && !baseline?.user,
           beginLocal: route().local ? route().id : null, beginSlot: slot(), boundSlot: null,
           migrated: false, localId: null, localSlot: null, swapUntil: 0, promotable: !baseline?.user, finalSnapshot: null, listeners: [], ended: false, inserted: new WeakSet(), observer: null, timer: null,
           soft: null, sawGenerating: false, onceRoot: null, slow: 0 };

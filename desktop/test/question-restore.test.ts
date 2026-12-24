@@ -67,6 +67,33 @@ test("verified Yuanbao and ChatGLM conversation routes retain only their identit
   assert.equal(safeQuestionUrl("chatglm", "https://chatglm.cn/main/alltoolsdetail?lang=zh&cid=0123456789abcdef01234567&tracking=1"), "https://chatglm.cn/main/alltoolsdetail?cid=0123456789abcdef01234567");
   assert.equal(safeQuestionUrl("chatglm", "https://chatglm.cn/main/alltoolsdetail?cid=bad"), null);
   assert.equal(safeQuestionUrl("chatglm", "https://chatglm.cn/main/alltoolsdetail?cid=0123456789abcdef01234567&cid=abcdef0123456789abcdef01"), null);
+  const general = "https://chatglm.cn/chat/general/0123456789abcdef01234567";
+  assert.equal(safeQuestionUrl("chatglm", general + "?tracking=1#section"), general);
+  for (const url of [general.slice(0, -1), general + "8", general + "/edit", general.replace("89ab", "zzzz"),
+    general.replace("general", "other"), general.replace("chatglm.cn", "example.org")]) {
+    assert.equal(safeQuestionUrl("chatglm", url), null);
+  }
+});
+
+test("queued ChatGLM restore accepts a newly opened home page but never replaces another chat", async t => {
+  const db = DesktopDatabase.open(":memory:");
+  t.after(() => db.close());
+  const sites: import("../src/shared/contracts").SiteKey[] = ["claude", "gemini", "chatglm"];
+  const urls = ["https://claude.ai/chat/12345678", "https://gemini.google.com/app/12345678",
+    "https://chatglm.cn/chat/general/0123456789abcdef01234567"];
+  db.questions.put({ ...questionFixture(), sites: [...sites] });
+  sites.forEach((site, i) => db.questions.putAnswer({ ...questionAnswerFixture(), site,
+    id: questionAnswerId("q-a", site, 1), conversationUrl: urls[i] }));
+  for (const [landing, expected] of [["https://chatglm.cn/", "opened"], [urls[2].replace("0123", "abcd"), "cancelled"]]) {
+    let opened = false, url = "about:blank";
+    const restore = new QuestionRestoreService(db.questions, {
+      selection: () => opened ? sites : ["claude"], select: () => { opened = true; },
+      context: site => opened ? { id: sites.indexOf(site) + 1, url: site === "chatglm" ? url : "about:blank" } : null,
+      navigate: async () => { url = landing; }, abandon: () => {}, beforeNavigate: async () => {}
+    });
+    const results = await restore.restore(restore.preview("q-a").token, true);
+    assert.equal(results.find(r => r.site === "chatglm")?.state, expected);
+  }
 });
 
 // 豆包新会话的 /chat/local_<数字> 是发送确认前的临时地址（2026-10-04 Windows 真机），打不开原会话：既不当作会话地址返回，也不落库。

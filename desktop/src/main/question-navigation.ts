@@ -13,7 +13,7 @@ const paths: Record<SiteKey, RegExp> = {
   qianwen: /^\/chat\/[a-zA-Z0-9_-]{8,128}\/?$/,
   kimi: /^\/chat\/[a-zA-Z0-9_-]{8,128}\/?$/,
   yuanbao: /^\/chat\/[a-zA-Z0-9_-]{8,128}(?:\/[a-zA-Z0-9_-]{8,128})?\/?$/,
-  chatglm: /^\/main\/alltoolsdetail\/[a-zA-Z0-9_-]{8,128}\/?$/
+  chatglm: /^\/(?:main\/alltoolsdetail\/[a-zA-Z0-9_-]{8,128}|chat\/general\/[a-f0-9]{24})\/?$/
 };
 export function safeQuestionUrl(site: SiteKey, value: string): string | null {
   const definition = SITES.find(item => item.key === site);

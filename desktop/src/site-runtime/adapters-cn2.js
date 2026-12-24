@@ -277,6 +277,12 @@
       think: async function (deadline) { checkDeadline(deadline); await this._pick(this._TIERS, true, deadline); },
       fast: async function (deadline) { checkDeadline(deadline); await this._pick("快速", false, deadline); },
       answer: function () {
+        const row = [...document.querySelectorAll('.chat-list__message-row:is([data-message-role="user"], [data-message-role="assistant"])')].at(-1);
+        if (row) {
+          if (row.dataset.messageRole !== "assistant") return null;
+          const body = row.querySelector(".assistant-message-item__bubble-content");
+          return S.mdHead.chatglmParts(body)?.some(S.mdHead.hasContent) ? body : null;
+        }
         const els = document.querySelectorAll(".answer-content");
         if (!els.length) return null;
         const el = els[els.length - 1];

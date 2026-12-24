@@ -22,8 +22,10 @@
     }
     return false;
   }
-  // 只用 getAttribute 判定（md-runtime 的轻量 DOM 桩没有 matches/closest），命中卡片相关类名时才向上找。
+  // 先查属性，命中卡片标记才向上找（md-runtime 的轻量 DOM 桩没有 closest）。
   function cardChrome(el) {
+    // Gemini 在正文后追加的互动卡带独立标题，光剔除按钮会把标题写进副本。
+    if (el.getAttribute("data-testid") === "elicitation" && el.closest?.("[data-model-response-turn-id]")) return true;
     const cls = String(el.getAttribute("class") || "");
     if (cls.includes("output-in-chat")) return true;
     if (el.getAttribute("data-card-highlight-target") !== null) return cardHasCompany(el);
@@ -107,5 +109,17 @@
     while (ft && !ft.nodeValue.trim()) ft = w.nextNode();
     return ft;
   }
-  S.mdHead = { drop, visibleParts, preAhead, langHead, chromeHead, firstTextNode };
+  // 生成探测只需一段可见文字或一张图。沿用序列化的剔除规则，跳过空壳里的图标和按钮。
+  function hasContent(node) {
+    if (node.nodeType === 3) return /\S/.test(node.nodeValue);
+    if (node.nodeType !== 1 || drop(node)) return false;
+    return node.tagName === "IMG" || Array.prototype.some.call(node.childNodes, hasContent);
+  }
+  // 智谱可能把一条回答分在多个容器里。监测和序列化都只认其中可引用的正文块。
+  function chatglmParts(root) {
+    if (!root?.classList?.contains("assistant-message-item__bubble-content")) return null;
+    return [...root.querySelectorAll(".message-content-wrapper .part-bubble > .markdown-body[data-quotable]")]
+      .filter(node => !node.closest('details,[aria-hidden="true"],[class*="think" i],[class*="reason" i]'));
+  }
+  S.mdHead = { drop, visibleParts, preAhead, langHead, chromeHead, firstTextNode, hasContent, chatglmParts };
 })();

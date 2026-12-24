@@ -9,5 +9,5 @@ export const SITES = Object.freeze([
   { key: "qianwen", host: "www.qianwen.com", label: "千问", url: "https://www.qianwen.com/", authHosts: ["passport.aliyun.com"], image: true, intl: false },
   { key: "kimi", host: "www.kimi.com", label: "Kimi", url: "https://www.kimi.com/", authHosts: [], image: true, intl: false },
   { key: "yuanbao", host: "yuanbao.tencent.com", label: "元宝", url: "https://yuanbao.tencent.com/chat/", authHosts: [], image: true, intl: false },
-  { key: "chatglm", host: "chatglm.cn", label: "智谱", url: "https://chatglm.cn/main/alltoolsdetail", authHosts: ["open.bigmodel.cn"], image: true, intl: false }
+  { key: "chatglm", host: "chatglm.cn", label: "智谱", url: "https://chatglm.cn/", authHosts: ["open.bigmodel.cn"], image: true, intl: false }
 ] satisfies readonly SiteDefinition[]);

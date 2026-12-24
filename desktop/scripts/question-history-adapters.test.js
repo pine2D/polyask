@@ -23,7 +23,8 @@ test('DeepSeek empty assistant placeholder is not counted as a user turn', () =>
   assert.equal(a.historyTurn().userCount, 1);
   assert.equal((a.historyTurn().user) === (u), true);
 });
-for (const [host, selector] of [['qianwen.com', '.question-text-card'], ['chatglm.cn', '.conversation.question .question-txt']]) {
+for (const [host, selector] of [['qianwen.com', '.question-text-card'],
+  ['chatglm.cn', '.conversation.question .question-txt, .chat-list__message-row[data-message-role="user"]']]) {
   test(`${host} binds the verified user text node instead of navigation or guessed class names`, () => {
     const u = user('Synthetic question');
     const a = fixture(host, selector, [u]);
@@ -34,7 +35,7 @@ for (const [host, selector] of [['qianwen.com', '.question-text-card'], ['chatgl
 test('Gemini reads only prompt lines, excluding its repeated screen-reader label', () => {
   const u = user('You said Question Question');
   u.querySelectorAll = s => s === '.query-text-line' ? [{ innerText: 'Question' }] : [];
-  const a = fixture('gemini.google.com', 'user-query', [u]);
+  const a = fixture('gemini.google.com', 'user-query, section[data-test-id="user-query"]', [u]);
   assert.equal(a.historyTurn().text, 'Question');
 });
 function doubaoNode(text, image = false, assistant = false) {

@@ -7,26 +7,27 @@
   const users = {
     "claude.ai": '[data-testid="user-message"]',
     "chatgpt.com": '[data-turn="user"], [data-message-author-role="user"], [data-user-message-bubble]',
-    "gemini.google.com": "user-query",
+    "gemini.google.com": 'user-query, section[data-test-id="user-query"]',
     "deepseek.com": ".ds-message",
     "doubao.com": '[data-message-id], [data-testid="union_message"][data-target-id] [data-message-role="user"]',
     "qianwen.com": ".question-text-card",
     "kimi.com": ".chat-content-item-user",
     "yuanbao.tencent.com": ".agent-chat__list__item--human",
-    "chatglm.cn": ".conversation.question .question-txt"
+    "chatglm.cn": '.conversation.question .question-txt, .chat-list__message-row[data-message-role="user"]'
   };
   const answerRoots = {
     "claude.ai": '[data-testid="assistant-message"], .font-claude-response', "chatgpt.com": '[data-turn="assistant"], [data-chatgpt-selection-message-id]',
-    "gemini.google.com": "model-response", "deepseek.com": ".ds-message",
+    "gemini.google.com": "model-response, [data-model-response-turn-id]", "deepseek.com": ".ds-message",
     "doubao.com": "[data-message-id]", "qianwen.com": ".answer-common-card",
     "kimi.com": ".chat-content-item-assistant", "yuanbao.tencent.com": ".agent-chat__list__item--ai",
-    "chatglm.cn": ".answer-content"
+    "chatglm.cn": '.answer-content, .chat-list__message-row[data-message-role="assistant"]'
   };
   const directKey = node => node?.getAttribute?.("data-message-id") || node?.getAttribute?.("data-turn-id") || node?.getAttribute?.("data-chatgpt-selection-message-id") || node?.getAttribute?.("data-content-search-unit-key") || node?.getAttribute?.("data-turn-key") || null;
   // 只认逐消息身份。豆包 target-id 会被下一条乐观消息复用，不能作用户或助手 key。
   const wrapperAttr = () => /(^|\.)deepseek\.com$/.test(location.hostname) ? "data-virtual-list-item-key"
     : location.hostname === "claude.ai" ? "data-turn-key" : location.hostname === "chatgpt.com" ? "data-content-search-unit-key" : null;
   function key(node) {
+    if (location.hostname === "gemini.google.com") return node?.getAttribute?.("data-model-response-turn-id") || directKey(node);
     if (/(^|\.)doubao\.com$/.test(location.hostname) && node?.matches?.('[data-message-role="user"]')) {
       const inner = node.querySelectorAll('[data-message-id]');
       return directKey(node) || (inner.length === 1 ? directKey(inner[0]) : null);
@@ -116,8 +117,10 @@
       const doubaoText = host === "doubao.com" ? user.querySelectorAll?.('[data-testid="message_text_content"]') || [] : [];
       const textNode = host === "kimi.com" ? user.querySelector(".user-content") || user
         : host === "chatgpt.com" ? user.querySelector('[data-user-message-bubble]') || user
+        : host === "chatglm.cn" ? user.querySelector(".user-message-item__text-content") || user
+        : host === "gemini.google.com" ? user.querySelector('[data-testid="user-prompt-content"]') || user
         : doubaoText.length === 1 ? doubaoText[0] : user;
-      const text = host === "gemini.google.com"
+      const text = host === "gemini.google.com" && textNode === user
         ? [...user.querySelectorAll(".query-text-line")].map(node => node.innerText || node.textContent || "").join("\n")
         : textNode.innerText || textNode.textContent || "";
       // ChatGPT adds its selection-message wrapper after streaming has begun.

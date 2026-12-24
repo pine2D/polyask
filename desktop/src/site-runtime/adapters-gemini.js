@@ -243,6 +243,13 @@
         return /\bpro\b|extended|扩展/i.test(label) ? "think" : null;
       },
       answer: function () {
+        // 新版把操作栏放在正文旁边。末条若还是提问，不能拿前一轮回答报完成。
+        const last = [...document.querySelectorAll('section[data-test-id="user-query"], section[data-test-id="model-response"]')].at(-1);
+        if (last) {
+          if (last.dataset.testId !== "model-response") return null;
+          const body = last.querySelector("[data-model-response-turn-id]");
+          return body && S.mdHead.hasContent(body) ? body : null;
+        }
         const els = document.querySelectorAll("message-content");
         if (!els.length) return null;
         const el = els[els.length - 1];

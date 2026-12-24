@@ -22,7 +22,7 @@
   const HASPOPUP_VALUES = ["true", "false", "menu", "listbox", "dialog", "tree", "grid"];
   // data-* 中值有语义、原样保留的键（仍要过 SEMANTIC_VALUE 格式校验，不合格照样换占位）。
   // 清单与 site-runtime 选择器里按值匹配的 data-* 对齐（含第 ② 级语义表）；漏了回放就会对真站零命中（ChatGPT 2026-10-03 采集）。
-  const SEMANTIC_DATA = ["data-testid", "data-message-author-role", "data-turn", "data-conversation-role", "data-markdown-text-style",
+  const SEMANTIC_DATA = ["data-testid", "data-test-id", "data-message-author-role", "data-turn", "data-conversation-role", "data-markdown-text-style",
     "data-message-role", "data-author-role", "data-role", "data-author", "data-sender"];
   const ROLE_VALUES = ["user", "assistant", "system", "model", "human", "ai", "bot", "tool"];
   const DATA_ROLE_VALUES = [...ROLE_VALUES, "icon", "visible-capsule", "measure-capsule", "measure-overflow-trigger"];
@@ -87,6 +87,7 @@
   function semanticDataOk(name, value) {
     if (/^id-\d{1,5}$/.test(value)) return true;
     if (name === "data-testid") return TESTID_VALUE.test(value) && !findSensitive(value).length;
+    if (name === "data-test-id") return value === "user-query" || value === "model-response";
     if (name === "data-markdown-text-style") return value === "assistant-message" || value === "user-message";
     if (name === "data-role") return DATA_ROLE_VALUES.includes(value);
     return ROLE_VALUES.includes(value);

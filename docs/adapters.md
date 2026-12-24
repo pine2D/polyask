@@ -272,7 +272,8 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 - **`_MI` 必须过 `_items()` 只取可见项**（2026-08-14 真机）：页面常驻一个隐藏的导出菜单（`gv-pm-saved-export-menu gv-hidden`，含 JSON / Markdown 两个 `[role=menuitem]`）。老写法 `if (!document.querySelector(this._MI)) openMenu(btn)` 因此恒判「菜单已展开」，**模型按钮从来没被点开过**，随后在 `[JSON, Markdown]` 里找 Flash 自然抛「未找到模型」。开菜单改用 `aria-expanded !== "true" || !this._items().length` 判定，找项一律走 `this._find(re)`。
 - **`state()` 只读粗档位**：aria-label 为 `Open mode picker, currently <Mode>`。Argon 有明确 Low 标签才判 fast、High 判 think，Medium、等级省略或冲突均为 null，不因模型名直接判 think；Flash 判 fast，Pro / Extended 判 think。`state()` 不证明模型版本；Argon Low 的闭合标签可能省略等级，因此本次动作确认来自子菜单复读，读状态不会开菜单。
 - `_setThinking` 兼容直达 Extended 开关与嵌套等级菜单，按 `.selected` / `aria-checked` 幂等操作。子菜单最多重开并重取 6 轮，沿用 `openMenu(trig)` 指针序列与 `focus()` + Enter keydown + `clickEl`；High/Low 点击后重开复读，所有等待透传 deadline。子菜单在但目标缺失、禁用或未生效必须 throw；Argon 不允许缺少等级入口，Pro 旧布局缺整个入口才保留合法静默分支。
-- `attach` 先展开 Upload & tools，再取无 capture 的 `image/*` 输入并等待附件确认，finally 关菜单。`answer()` 取末个 `message-content` → `.markdown`，回退整块。
+- `attach` 先展开 Upload & tools，再取无 capture 的 `image/*` 输入并等待附件确认，finally 关菜单。
+- **回答与追问（2026-12-24）** 新版使用 `section[data-test-id="user-query"]` 和 `section[data-test-id="model-response"]`。提问只读 `[data-testid="user-prompt-content"]`，回答取 `[data-model-response-turn-id]`，同级操作栏和正文后追加的 `[data-testid="elicitation"]` 互动卡都不进副本。末条是用户提问时不取旧答。旧版仍用 `user-query` 的 `.query-text-line` 和末个 `message-content` 的 `.markdown`（缺失时取整块）。
 - 中文界面报「切不动」时，先真机核对「扩展」这个标签再改正则——英文 Extended 已真机确认，中文是直译候选。真机探测坑（同 URL 双 page target；**批量重载站点视图可能触发 Google「unusual traffic」验证码插页**）见 `docs/verify.md`「探测坑」。
 
 ### DeepSeek（`chat.deepseek.com` / 适配器键 `deepseek.com`，`desktop/src/site-runtime/adapters-cn.js`）
@@ -346,7 +347,9 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 - 选档序列（chrome-dbg 实测）：hover + click `.think-mode-trigger` 开弹层 → `sleep 350` →（档位档）hover `.think-mode-item.has-submenu` → `sleep 300` → 原生 click 目标项 → `sleep 500` + `_close()` → **复读只读判据 `_selected(name)`**，未命中抛「智谱: 档位未生效」。触发器缺失直接抛；目标项未找到时先 `_close()` 再抛。`_hover()` 需连发 pointerenter/mouseenter/pointerover/mouseover 四种事件。
 - **脆弱点（必读）**：合成 hover 在真机上**并不真的展开子菜单**（档位项 rect 恒 0），只是靠 `.click()` 仍能触发 Vue handler 才碰巧能用。收尾的 `_selected()` 复读是唯一防线，**别把它删了**；哪天站点改成「不可见就不响应点击」，这里会立刻整档失效。
 - **`escMenus()` 对本站无效**（2026-08-31 真机：Escape 关不掉 el-tooltip 弹层），**再点一次触发器才收**。收尾走 `_close()`：`escMenus()` → 仍开（按 `.think-mode-item` 的 rect 判）→ hover + click 触发器。弹层不关会罩住输入框让注入点空。
-- 无 `submit`，靠通用链（先试标签按钮，实际靠 Enter，textarea 可发）。`answer()` 取末个 `.answer-content` 内、排除 `.text-advance-thinking-content` 后的最后一个 `.markdown-body`。`attach` 使用 `.upload-demo input.el-upload__input[type="file"]` 的聊天区本地文件入口；不使用旧 `.img-input` 或头像 input，支持整批图片并沿用绝对 deadline。
+- 无 `submit`，靠通用链（先试标签按钮，实际靠 Enter，textarea 可发）。`attach` 使用 `.upload-demo input.el-upload__input[type="file"]` 的聊天区本地文件入口；不使用旧 `.img-input` 或头像 input，支持整批图片并沿用绝对 deadline。
+- **回答与追问（2026-12-24）** 新版按 `.chat-list__message-row` 的 `data-message-role`、`data-message-id` 配对，用户原文取 `.user-message-item__text-content`。末条对话消息须为助手，只合并该气泡内可引用的 `.part-bubble > .markdown-body[data-quotable]`，排除思考、检索和工具区。旧版仍排除思考段，优先取 `.answer-content-wrap` 完整正文。
+- **首问地址** 使用已验证的站点根首页，避免排队恢复时把旧入口重定向误判为用户切走。实测发送后先推入 `/chat/general/<36 位临时标识>`，随后原位替换成 24 位小写十六进制正式标识。只放行空会话首问绑定后 10 秒内、浏览记录槽位、提问节点、消息标识和唯一一条提问原文都不变的一次替换。若已采到正文还要核对回答身份。仅正式地址可用于恢复，旧版 `/main/alltoolsdetail` 规则保留。两站整链反例见 `desktop/scripts/gemini-chatglm-turns.test.js`。
 - **加载极重**：水合期（~30s）连站点命令都无响应，安定后正常。真机验证要新开站点视图 + 长等待。
 
 ## 站点改版应对剧本（修复流水线）
