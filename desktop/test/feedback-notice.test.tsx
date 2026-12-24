@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import { createRequire } from "node:module";
 import { transformSync } from "esbuild";
 import { getCopy } from "../src/shared/copy";
+import { WORKSPACE_FEEDBACK_HEIGHT } from "../src/shared/display";
 import { readSource } from "./fixtures";
 
 // Execute the real provider with synchronous hook storage; no DOM is needed to
@@ -29,7 +30,7 @@ function feedback() {
       useEffect: () => {}
     };
     if (name === "./control-hints") return { useControlHint: () => hint };
-    if (name === "../shared/display") return { WORKSPACE_FEEDBACK_HEIGHT: 32 };
+    if (name === "../shared/display") return { WORKSPACE_FEEDBACK_HEIGHT };
     return require(name);
   } });
   const render = () => {

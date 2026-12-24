@@ -7,6 +7,7 @@ import { useImageSelection } from '../../src/renderer/use-image-selection';
 import { useDraftReplaceUndo } from '../../src/renderer/use-draft-replace-undo';
 import { getCopy } from '../../src/shared/copy';
 import { COMMANDS } from '../../src/shared/commands';
+import { WORKSPACE_FEEDBACK_HEIGHT } from '../../src/shared/display';
 import '../../src/renderer/styles.css';
 import '../../src/renderer/feedback.css';
 
@@ -90,6 +91,12 @@ async function run() {
   check(hint.textContent === copy.promptLibrary && !hint.hidden, `control hint is visible alongside the notice: ${JSON.stringify({ hint: hint.textContent, hidden: hint.hidden, active: document.activeElement?.id, inert: document.getElementById('hint-control')!.closest('[inert]')?.tagName })}`);
   const bar = document.querySelector<HTMLElement>('.feedback-bar')!;
   check(bar.scrollWidth <= bar.clientWidth + 1, 'feedback fits narrow layouts');
-  check(bar.getBoundingClientRect().height === 32, 'feedback height retains the native-view budget');
+  const bounds = bar.getBoundingClientRect();
+  check(bounds.height === WORKSPACE_FEEDBACK_HEIGHT && bounds.bottom === innerHeight, 'feedback retains the native-view budget');
+  for (const item of [notice, hint]) {
+    const rect = item.getBoundingClientRect();
+    check(rect.width > 0 && rect.height > 0 && rect.top >= bounds.top && rect.bottom <= bounds.bottom,
+      'notice and hint stay within the visible footer');
+  }
 }
 (window as any).inputProtectionResult = run().then(() => ({ ok: true }), error => ({ ok: false, error: String(error) }));

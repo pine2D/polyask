@@ -98,6 +98,13 @@ app.whenReady().then(async () => {
   const paint = () => run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   const settled = () => until(() => manager.siteFind.state.open && manager.siteFind.state.query === needle &&
     manager.siteFind.state.sites.every(site => site.status !== 'pending'), 'find settled');
+  // 旧一轮也可能已无 pending。先确认本次原生输入送达主进程，再等所有站点结束。
+  const navigate = async action => {
+    const before = manager.siteFind.state.revision;
+    await action();
+    await until(() => manager.siteFind.state.revision > before, 'find navigation received');
+    await settled();
+  };
   const key = async (contents, keyCode, modifiers = []) => {
     for (const type of ['keyDown','keyUp']) contents.sendInputEvent({ type, keyCode, modifiers });
     await pause(100);
@@ -168,20 +175,20 @@ app.whenReady().then(async () => {
   await require('./site-find-native-menu.cjs')({ win, run, until, paint, click, manager, menuTrace, keys, output, locale });
   report.cases.push('native popup pointer and keyboard site selection, Escape-only cancellation and query focus restoration');
   manager.siteFind.find({ query: needle, scope: 'all' }); await settled();
-  await key(win.webContents, 'Enter'); await settled();
+  await navigate(() => key(win.webContents, 'Enter'));
   assert.equal(manager.siteFind.state.sites[0].active, 2);
   await until(() => pages[0].view.webContents.executeJavaScript('scrollY>1000'), 'native scroll to offscreen second match');
   await pages[0].view.webContents.executeJavaScript('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   fs.writeFileSync(join(output, locale + '-native-match.png'), (await pages[0].view.webContents.capturePage()).toPNG());
-  await click('[name=site-find-next]'); await settled();
+  await navigate(() => click('[name=site-find-next]'));
   assert.equal(manager.siteFind.state.activeSite, keys[2], 'zero-match page skipped');
   assert.equal(await run('document.activeElement?.name'), 'site-find-query', 'next button returns query focus');
-  await key(win.webContents, 'Enter'); await settled();
+  await navigate(() => key(win.webContents, 'Enter'));
   assert.equal(manager.siteFind.state.activeSite, keys[3]); assert.equal(manager.getLayout().page, 1);
-  await click('[data-find-site=' + keys[8] + ']'); await settled();
+  await navigate(() => click('[data-find-site=' + keys[8] + ']'));
   assert.equal(manager.getLayout().page, 2); assert.equal(manager.siteFind.state.activeSite, keys[8]);
-  await key(win.webContents, 'Enter'); await settled(); assert.equal(manager.siteFind.state.activeSite, keys[0]);
-  await key(win.webContents, 'Enter', ['shift']); await settled(); assert.equal(manager.siteFind.state.activeSite, keys[8]);
+  await navigate(() => key(win.webContents, 'Enter')); assert.equal(manager.siteFind.state.activeSite, keys[0]);
+  await navigate(() => key(win.webContents, 'Enter', ['shift'])); assert.equal(manager.siteFind.state.activeSite, keys[8]);
   assert.equal(await run('document.activeElement?.name'), 'site-find-query');
   report.cases.push('offscreen scroll; cross-page forward/backward wrapping; input focus retained');
   step('cross-page');

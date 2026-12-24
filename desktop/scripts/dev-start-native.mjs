@@ -1,7 +1,8 @@
-// Exercise the real npm/Forge development entry with an empty, offline profile only.
+// Exercise the real npm/Forge development entry with a synthetic offline profile only.
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, readdirSync, readlinkSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,9 @@ if (process.platform !== 'linux') throw new Error('This native process-boundary 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const output = mkdtempSync(join(tmpdir(), 'polyask-dev-start-native-'));
 const profile = join(output, 'profile'), diagnostic = join(output, 'diagnostic.json');
+// Same fixture as the packaged nine-site smoke. A truly fresh profile starts at site selection.
+mkdirSync(profile);
+new DatabaseSync(join(profile, 'polyask.sqlite')).close();
 let observed = [], profileObserved = false, verified = false;
 const boundary = processBoundary({ getAppMetrics: () => observed.map(value => ({ pid: value.pid })) }, output);
 console.log(`Development startup evidence: ${output}`);
