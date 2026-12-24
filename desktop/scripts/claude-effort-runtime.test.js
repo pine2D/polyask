@@ -4,7 +4,7 @@
 // 从 intl-runtime.test.js 拆出（那份撞 300 行）；模型正则与 state() 的对账在 claude-model.test.js。
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
-const { source, fakeRuntime } = require("./lib/intl-harness");
+const { source, fakeClaudeRuntime } = require("./lib/intl-harness");
 
 // —— Claude effort 子菜单（2026-08-31：effort-menu-trigger / effort-option-* 两个 testid 全没了）——
 function claudeEffortCase(options) {
@@ -14,7 +14,7 @@ function claudeEffortCase(options) {
   const state = { model: "Fable 5.1", effort: "Max", label: "Model: Fable 5.1 · Max" };
   const menu = (lb) => ({ getAttribute: (name) => (name === "aria-labelledby" ? lb : null) });
   const modelMenu = menu("model-lb"), effortMenu = menu("eff-1");
-  const radio = (text, home, checked) => ({ textContent: text, closest: () => home,
+  const radio = (text, home, checked) => ({ textContent: text, closest: selector => selector === '[data-closed]' ? null : home,
     getAttribute: (name) => (name === "aria-checked" ? String(!!checked) : null) });
   // 「Max Preview」是刻意放的诱饵模型：文本命中档位标签集，但不属于 effort 子菜单容器。
   // 只按文本过滤就会把它当最高档点下去 —— 双重语义校验的第二层就是防它。
@@ -23,13 +23,14 @@ function claudeEffortCase(options) {
     .map((name) => Object.assign(radio(name, modelMenu), { modelName: name.split("For")[0] }));
   const tiers = (opts.tiers || ["Low", "MediumDefault", "High", "Extra", "Max"])
     .map((name) => radio(name, effortMenu));
-  const trigger = Object.assign({ textContent: opts.inline ? (opts.heading || "Effort") : "EffortMedium", id: opts.id === undefined ? "eff-1" : opts.id }, attr({ "aria-haspopup": "menu" }));
-  effortMenu.contains = (el) => el === trigger;
+  const trigger = Object.assign({ closest: () => null, textContent: opts.inline ? (opts.heading || "Effort") : "EffortMedium", id: opts.id === undefined ? "eff-1" : opts.id }, attr({ "aria-haspopup": "menu" }));
+  modelMenu.querySelectorAll = () => [];
+  effortMenu.querySelectorAll = selector => selector === '[id]' && !opts.dropEntry ? [trigger] : [];
   let expanded = !!opts.expanded || !!opts.inline;
   const document = {
     getElementById: (id) => !opts.dropEntry && id === trigger.id ? trigger : null,
     querySelector: (selector) => selector === '[data-testid="model-selector-dropdown"]'
-      ? { getAttribute: (name) => (name === "aria-label" ? state.label : null) }
+      ? { id: "picker", getAttribute: (name) => (name === "aria-label" ? state.label : null) }
       : (selector === '[role="menuitemradio"]' ? models[0] : null),
     querySelectorAll: (selector) => {
       if (selector === '[role="menuitemradio"]') return expanded ? models.concat(tiers) : models;
@@ -38,7 +39,7 @@ function claudeEffortCase(options) {
       return [];
     },
   };
-  const S = fakeRuntime(document, clicked, (el) => { if (el === trigger) expanded = true; });
+  const S = fakeClaudeRuntime(document, clicked, (el) => { if (el === trigger) expanded = true; });
   S.clickEl = (el) => {
     clicked.push(el);
     if (models.includes(el)) state.model = el.modelName;

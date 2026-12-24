@@ -125,12 +125,16 @@
             (menu.getAttribute("aria-labelledby") || "").split(/\s+/).includes(id);
         }) || null;
       },
+      // 模式标题在首个文本节点；shrink-0 也可能是标题后的公告。
+      _modeLabel: function (item) {
+        return S.presetDom?.firstText(item) || (item.textContent || "").trim();
+      },
       _menuState: function (btn) {
         const menu = this._modeMenu(btn);
         const selected = menu ? [...menu.querySelectorAll('[role="menuitem"]')].filter(item =>
-          this._visible(item) && /^(?:豆包\s+.*)?(?:快速|专家)$/.test((item.textContent || "").trim()) && item.querySelector(":scope > svg")) : [];
+          this._visible(item) && /^(?:豆包\s+.*)?(?:快速|专家)$/.test(this._modeLabel(item)) && item.querySelector(":scope > svg")) : [];
         if (selected.length !== 1) return null;
-        return /专家$/.test(selected[0].textContent.trim()) ? "think" : "fast";
+        return /专家$/.test(this._modeLabel(selected[0])) ? "think" : "fast";
       },
       _closeModeMenu: async function (deadline) {
         escMenus();
@@ -144,6 +148,11 @@
       _select: async function (re, expected, deadline) {
         // 只传回本次动作里实际复读的证据；finally 收菜单后 state() 仍只读当前 DOM，不缓存档位。
         const confirmed = { outcome: "mode_only", observed: expected };
+        const legacyItem = () => {
+          const items = [...document.querySelectorAll('[role="menuitem"]')].filter(node =>
+            re.test(this._modeLabel(node)) && (!S.presetDom || S.presetDom.visible(node) && S.presetDom.enabled(node)));
+          return items.length === 1 ? items[0] : null;
+        };
         try {
           checkDeadline(deadline);
           for (let i = 0; i < 3; i++) {
@@ -151,13 +160,13 @@
             const btn = this._modeBtn();
             if (!btn) throw new Error("豆包: 模式按钮未找到"); // 静默 return 会让 runMode 误报"已切到"
             const modern = btn.getAttribute?.("data-testid") === "chat_input_action_model";
-            if (modern ? !this._modeMenu(btn) : !findByText('[role="menuitem"]', re)) tierAction(deadline, () => openMenu(btn));
+            if (modern ? !this._modeMenu(btn) : !legacyItem()) tierAction(deadline, () => openMenu(btn));
             const item = await waitFor(() => {
-              if (!modern) return findByText('[role="menuitem"]', re);
+              if (!modern) return legacyItem();
               const menu = this._modeMenu(this._modeBtn());
               const items = menu ? [...menu.querySelectorAll('[role="menuitem"]')].filter(node => {
                 return this._visible(node) && !node.disabled && node.getAttribute("aria-disabled") !== "true" &&
-                  node.getAttribute("data-disabled") == null && re.test((node.textContent || "").trim());
+                  node.getAttribute("data-disabled") == null && re.test(this._modeLabel(node));
               }) : [];
               return items.length === 1 ? items[0] : null;
             }, 1500, 120, deadline);

@@ -52,6 +52,8 @@ test("closed Default preset labels produce exact read-only evidence; Luna and mi
     ["GPT-6 Astra Extra High", "think", "GPT-6 Astra"], ["GPT-6 Luna High", null],
     ["GPT-6.1 Sol Medium", null], ["GPT-6 Astra Medium", null], ["GPT-6 Astra High", null],
     ["6.2 Sol Light", "fast", "GPT-6.2 Sol"], ["6.2 Astra Extra High", "think", "GPT-6.2 Astra"],
+    ["6.2 Astra Ultra", "think", "GPT-6.2 Astra"], ["6.2 Sol Ultra", null], ["6.2 Astra Ultra Preview", null],
+    ["6.1 Astra Ultra", null], ["6.3 Astra Ultra", null],
     ["GPT-6.2 Sol Medium", null], ["GPT-6.2 Astra Light", null], ["GPT-6.2 Astra Medium", null],
     ["GPT-6.2 Astra High", null], ["GPT-6.3 Sol Light", null], ["GPT-6.1 Astra Extra High", null]]) {
     const c = defaultCase({ label });
@@ -231,6 +233,7 @@ test("Work Default in Chinese UI (默认 / 轻度 / 极高) switches and confirm
 
 test("Default confirms Sol Medium only at the verified second step, without selecting standalone Astra", async () => {
   for (const [sol, astra, model] of [["6.2 Sol 中", "6.2 Astra 超高", "GPT-6.2 Astra"],
+    ["6.2 Sol Medium", "6.2 Astra Ultra", "GPT-6.2 Astra"],
     ["GPT-6.2 Sol Medium", "GPT-6.3 Astra Extra High", "GPT-6.3 Astra"]]) {
     const c = defaultCase({
       labels: ["默认", "GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "最新", "GPT-6.1 Terra", "GPT-6 Luna"],

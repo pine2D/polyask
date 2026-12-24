@@ -17,7 +17,7 @@ function runtime(host, document) {
     t: key => key, console: { debug() {} }, MouseEvent: Event, KeyboardEvent: Event, CustomEvent: Event,
     Date: { now: () => now }, setTimeout: (fn, ms) => { now += ms; fn(); },
   });
-  for (const file of ["core.js", "tier.js", "selection-match.js", "adapters-claude.js", "adapters-chatgpt.js", "adapters-gemini.js", "adapters-cn.js", "adapters-cn2.js", "adapters-yuanbao.js", "adapters-qianwen.js"])
+  for (const file of ["core.js", "tier.js", "selection-match.js", "preset-dom.js", "adapters-claude.js", "adapters-chatgpt.js", "adapters-gemini.js", "adapters-cn.js", "adapters-cn2.js", "adapters-yuanbao.js", "adapters-qianwen.js"])
     vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/site-runtime", file), "utf8"), context);
   return { S: context.window.__AMS, now: () => now, events, dispatch: msg => new Promise(resolve => context.window.__AMS.handleCommand({ source: "AMS", ...msg }, resolve)) };
 }
@@ -111,7 +111,7 @@ test("tier failure within its own budget still permits broadcast submission", as
 });
 
 test("menu selectors clean up even when their own wait reaches deadline", async () => {
-  const entry = { getAttribute: () => null, dispatchEvent() {} };
+  const entry = { id: "picker", getAttribute: () => null, dispatchEvent() {} };
   const r = runtime("claude.ai", { querySelector: selector => selector.includes('model-selector-dropdown') ? entry : null });
   await assert.rejects(r.S.adapters["claude.ai"]._selectModel(/Fable/, 1400), /timeout/);
   assert.equal(r.now(), 1400);

@@ -51,6 +51,10 @@ for (const [value, expected] of [
   ["Model: Sonnet 5 \u00b7 Max", null],     // 快模型带高档 effort：既不是 think 也不是预设的 fast（fast 会回到 Medium）
   ["Model: Sonnet 5 \u00b7 Low", "fast"],
   ["Model: Sonnet 5 \u00b7 Medium", "fast"],
+  ["Model: Sonnet 5.6 Max 3.5× or more usage", "think"],
+  ["Model: Sonnet 5.6 Medium", "fast"],
+  ["Model: Sonnet 5.60 Max", null],
+  ["Model: Sonnet 5.5 Max", null],
   ["Model: Fable 5 High", "think"],
   ["Model: Fable 5 Extra", "think"],
   ["Model: Fable 5 Max", "think"],

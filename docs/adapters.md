@@ -115,7 +115,7 @@ Claude / ChatGPT / Gemini / 千问 究竟命中通用链的哪一步（原生点
 - `tier.js` 将动作与只读确认分开：沿用适配器最多两次动作尝试（仅首次抛错时重试）。动作可返回本次菜单内实际复读的选择证据，成功收尾且未超时后才校验；当前只读状态明确相反或返回了明确不同的模型名时仍拒绝（B6 冲突拦截）。内部 `runModeAction` 成功返回 `{selection}`、失败返回 false，避免把畸形布尔回包当作成功。无动作证据时最多等 800ms 读取只读证据；显式畸形回包不由旧状态补成成功。不因 `state()==null` 再次点击，不把动作证据保存到 `state()` 或下次调用。`runMode(mode, silent?, deadline?)` 仅在已确认目标模式时返回 true。
 - `tier-policy.js`（位于 `preset-dom.js` 之后）集中维护跨站无版本号排序纯函数（`pickNativeFlagship`、`pickByRank` 等），供各站内置推荐按能力/版本演进择优，避免新版本上线即失效。
 - `selection-match.js` 只匹配站点限定语义的可见、启用候选，支持显式别名、空白/零宽/连字符归一；同名歧义直接拒绝。首版由千问与 ChatGPT 使用，不凭版本号、Pro/Max 等名字推断能力，也不自动选择未登记模型。
-- 切档结果独立于发送结果：`selection.requested` 记录目标，`outcome` 区分 `preferred` / `alternative` / `mode_only` / `unconfirmed`。精确结果须有受限单行模型名和一致的 `observed`；畸形证据降为未确认。未实现精确 `selection()` 的站仅产出 `mode_only`，豆包使用本次动作证据、其余使用 `state()`，不声称精确模型；ChatGPT 的 `alternative` 仅用于显式登记的备用模型。
+- 切档结果独立于发送结果：`selection.requested` 记录目标，`outcome` 区分 `preferred` / `alternative` / `mode_only` / `unconfirmed`。精确结果须有受限单行模型名和一致的 `observed`；畸形证据降为未确认。豆包以本次菜单勾选确认模式。Claude 备选模型和 ChatGPT 在本次操作中确认的模型可以随动作回传。没有可靠模型证据时只报告模式，`alternative` 仅用于显式登记的备用模型。
 - **先等输入框出现再切档**：每次最多等 4s，接近总截止时给失败回执留 300ms。未就绪返回 `composer_not_found`，`desktop/src/main/broadcast.ts` 把它与 `not_ready` 一起列进 `RETRIABLE`，在同一 deadline 内轮询重试（其它任何码，含新增的，默认不可重试）。提交成功但档位未确认时回 `tier_unconfirmed`（绿点带警示，不谎报全绿）。
 - `state()` 只表示粗档位，不能证明模型版本/强度/开关精确，所以每次群发至少跑一次幂等适配器。
 - **站内 toast 已是 no-op**（`core.js` 的 `toast()` 函数体早退，调用点保留）：用户可见反馈的所有权全在 Desktop 外壳（状态通道 + live region）。九个视图各弹一条硬编码配色、与外壳主题/语言/进度脱节的提示条只会制造噪音。**判断「切档是否成功」看 `runMode` / `resolveTier` 返回值及其证据，不能只凭菜单关闭后的 `state()` 或页面提示。**
@@ -206,14 +206,15 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### Claude（`claude.ai`，`desktop/src/site-runtime/adapters-claude.js`）
 
-- 档位：think = `_selectModel(/fable\s*5\.2(?![\d.])/i)` + `_setEffort("top")`（**Fable 5.2 + 在场最高档**，当前是 Max，复读实际所选 rank；模型缺席时抛错，不误选旧版本或 5.20 / 5.2.1）；fast = `_selectModel(/opus\s*5\.5(?![\d.])/i)` + `_setEffort("default")`（**Medium，即站点默认档**，`_EFFORT` 词表里 rank 1；不在场则抛错，不退到 Low/Max；同样复读所选 rank）。**effort 是站点级记忆，换模型不重置**：1.0.1 之前 fast 只换模型不压档，think 过一次后快档会以「Sonnet 5 · Max」发出去（用户真机 2026-09-16）。`state()`：sonnet/haiku 带 `_THINK` 命中的高档 effort 判 null（不是预设档），否则 fast；Opus 5.5 的 Medium / 中判 fast（不扩展到旧 Opus 或 Fable 的 Medium）；Fable/Opus 其余按 effort 后缀判。
+- 内置思考优先 Fable 5.2 和可用的最高已知思考强度，快速优先 Opus 5.5 和 Medium。模型版本须精确匹配，5.20、5.2.1 不能代替 5.2。先查顶层，再查 More models。只认可用的单选项，同级重名拒绝选择。2026-12-24 在部分菜单中 Fable 5.2、Opus 5.6 是普通菜单项，点击可能进入套餐页面。首选缺席时只允许已验证的 Sonnet 5.6 作为备选，复读模型和强度后回报 `alternative` 及模型名。没有可确认的目标时报告未确认，不拦截群发。
+- 强度跨模型保留，快速必须明确回到 Medium。Sonnet 5.6 的高强度能判思考，其他 Sonnet 和 Haiku 高强度仍返回 null。Opus 5.5 的 Medium 判快速，Fable 的 Medium 仍为 null。用户自定义预设始终只选指定组合。
 - **2026-09-23 菜单实测**：模型项文本为 `Opus 5.5For complex tasks`，版本后不用词边界，改用负向数字/小数点检查，兼容紧连说明且不误选 5.50。Effort 已平铺为 `[role="group"][aria-labelledby]`，关联标题为 `Effort`；标题必须在该 group 内，档位最近的带标签 group / menu 必须指回该标题 id，再按 `_EFFORT` 过滤。旧版子菜单仍兼容；两种结构都不放宽为仅按档位文本选择。
 - **2026-10-08 菜单实测**：模型包含 Fable 5.1 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5，Effort 使用子菜单。默认项 `textContent=MediumRecommended`，按钮仅显示 `Medium`；确认只提取 `_EFFORT` 匹配的档名，不把推荐说明拼进正则。快→思→快以及 Sonnet 5.5 的只读状态通过，结束恢复 Opus 5.5 Medium。
 - **2026-11-10 菜单实测**：新预设为 Fable 5.2；菜单 DOM 同时保留 Fable 5.1 / Fable 5，必须精确匹配版本。当前账号强度为 Low / Medium / High / Extra / Max；闭合标签为 `Model: Fable 5.2 Max 3.5× or more usage`，版本与强度之间不带中点，既有解析可确认。生产 `resolveTier` 快→思→思→快均成功，最终恢复原 Fable 5.2 Medium，输入不变、菜单归零。
 - **effort 的两个 testid 已消失（2026-08-31 真机）**：`effort-menu-trigger` / `effort-option-*` 全没了，Base UI 菜单只剩自动生成 id（`base-ui-_r_*`），全菜单只剩 `chat-input` 一个 data-testid。入口退化成文本为 **`EffortMax`**（`Effort` + 当前档）的 `[role=menuitem][aria-haspopup=menu]`，按 `/^(effort|强度|思考强度|努力)/i` 找；档位项是子菜单里的 `menuitemradio`，精确文本 **`Low` / `MediumDefault` / `High` / `Extra` / `Max`**（Extra、Max 是本次新增的两档）。
-- **档位项与模型项同为 `menuitemradio` 且同时在 DOM**（顶层 4 个模型 + 子菜单 5 个档位），`_effortItems()` 做**两层语义校验**：① 最近的带标签 `[role=group]` 或 `[role=menu]` 的 `aria-labelledby` 必须指回 effort 标题/入口的 `id`；② 文本须命中 `_EFFORT` 档位标签集（由低到高的有序表）。少一层都会把「最高档」点成模型——一个叫「Max Preview」的模型就能骗过纯文本校验。**入口自身没有 `id` 时直接抛「Claude: Effort 入口缺少 id，无法校验档位归属」**：Base UI 哪天不再自动生成 id，第 ① 层校验就失去判据，此时宁可红也不许退回纯文本校验（fail-closed）。`_setEffort()` 取 rank 最高的一项（撤掉 Max 自动退 Extra，再撤退 High），点完 `waitFor` 复读 `_label()`，剥离模型前缀与零宽字符后按 `_EFFORT` 解析的 rank 必须等于所选项；High / Extra High 不能冒充 Max，Extra High 也不能冒充降级选到的 High。不一致时抛「Claude: 目标 effort 未生效」；推荐或用量说明不参与 rank 比较（2026-11-02 回归）。
+- **强度归属**。模型和强度都用 `menuitemradio`。内置切档和自定义预设共用 `_effortOwner()`，沿 `aria-labelledby` 核实 Effort 标题。2026-12-24 实测强度子菜单内多一层自带标题的 group，需同时检查最近的 menu，不能跨到更外层菜单。内置切档还要求入口 id、所属元素和档名一致，避免误点 Max Preview 等模型。最高档须至少为 High，Medium 不能代替思考。点击后按闭合标签复读强度级别，Extra High 不能冒充 Max，推荐说明和用量提示不参与比较。
 - **「无 effort 入口静默 return」的例外已撤销（2026-08-31）**：控件仍在，只是选择子变了；入口缺失 / 档位为空一律 throw。旧的 `_thinkSwitch()` 裸开关分支同时删除（真机已无该开关）。
-- **模型菜单已下沉（2026-08）**：顶层保留 Fable 5 / Opus 5 / Sonnet 5 / Haiku 4.5，其余进「more models / 更多模型」子菜单，`_selectModel` 顶层等 900ms 找不到才展开子菜单；选中后 `sleep(700)` + **`escMenus()`**（子菜单不关会罩住输入框并让后续动作点空；Base UI 菜单 Escape 有效，与 Gemini/智谱/Kimi 三站不同）。
+- 只查入口通过 `aria-controls` 或 `aria-labelledby` 关联的活动菜单，排除退场中的 `[data-closed]`。首选模型可能迟于首批选项加载，顶层等 900ms，More models 内等 1500ms，均受总截止时间限制。选完模型和强度后分别对当前菜单派发 Escape 并确认关闭。
 - 发送键 `button[data-testid="chat-input-send"]`（真机 2026-08-31；`aria-label="Send message"` 随界面语言变，只当兜底），原生 click 有效；此前「拒绝合成点击」的结论是误判——当时点的是侧栏同名假按钮（见发送路径表）。**两个已知坑**：侧栏每条会话的 `More options for <标题>` 按钮标题含 send/发送 时会匹配同一选择器且纵向落在带内（真机带内 9 个）；长提示词把 ProseMirror 撑高后发送键会跌出旧的 240 纵向带（15 行即失效）。两者都由 `desktop/src/site-runtime/send.js` 处理。停止键 testid 是 `chat-input-stop`（`stop-button` 是 ChatGPT 的形状，Claude 上零命中）。`answer()` 新版取末条 `[data-testid="assistant-message"]` 内最后一个 `[data-perf-reply-text]` 正文块（2026-10-02 真机：旧 `.font-claude-response` 已零命中）；只有思考/工具时返回 null，不回退旧回答。历史归属锁定助手容器及其 `data-turn-key`，允许正文块重绘。旧版仍取 `.font-claude-response` → `.row-start-2`（折叠的思考头在 `.row-start-1`），取不到回退旧容器。`attach` 走 `input[data-testid="file-upload"]` + `S.setInputFiles`。
 
 - **Claude 自定义预设**（`claude-presets.js` / `preset-command.js`）：设置里的快速/思考各保存一个精确 `{model, effort}`，覆盖本节内置推荐。模型从语义归属明确的可见菜单读取，可展开 More models；强度只取对应模型的 Effort 组/子菜单，Extra 与 Max 分开，未来标签不依赖固定排名。仅打开设置并不会扫描；用户点击读取/刷新、切换模型或验证时才操作菜单。
@@ -223,6 +224,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### ChatGPT（`chatgpt.com`，**`desktop/src/site-runtime/adapters-chatgpt.js`**）
 
+- **2026-12-24 英文默认六格**。第二格为 `6.2 Sol Medium`，末格为 `6.2 Astra Ultra`。操作时同时确认六格范围、目标位置和收起后的完整标签。Ultra 仅登记实测的 6.2 Astra 组合。
 - **2026-12-17 默认六格**。中文菜单依次显示「即时」「6.2 Sol 中」「6.2 Sol 高」「6.2 Astra 中」「6.2 Astra 高」「6.2 Astra 超高」。内置快速仍取第二格，思考取末格。旧目录的第三格也叫「6.2 Sol 中」，仅在本次操作确认默认六格及第二格位置后才把该组合判为快速。仅凭闭合标签读到它时返回 null。独立模型列表已出现 GPT-6.3 Astra，选默认时不点击该项。只有实际读到对应版本的最高强度组合，才报告该版本。
 - **本站主卷**为 `adapters-chatgpt.js`，Default 组合与确认拆到 `chatgpt-default.js`，在 preload 中紧随主卷加载；Claude 在 `adapters-claude.js`、Gemini 在 `adapters-gemini.js`。分卷登记见本文「加新站点」。
 - **旧菜单策略保留**：think = `_selectModel()`（显式优先 GPT-6，账号未提供时使用已知备用 GPT-5.6 Sol） + `_pickEdge(true)`（当前滑块最高可用端点）；fast = 同模型 + `_pickEdge(false)`（最低端点）。不把 GPT-6.1 Sol/Astra 加为旧 GPT-6 的别名；重复、未知或不可用候选不得猜测点击。
@@ -289,7 +291,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 - Mermaid 卡的缩放工具栏使用 `justify-end`（2026-10-07 Windows 真机），并非用户消息；`answer()` 与 `historyTurn()` 的右对齐用户证据均排除 `.md-box-root` / `message_text_content` 正文中的后代，消息壳本身或正文外的气泡对齐布局仍有效。前后用户 key、计数、归属及封存规则不放宽；已结束的旧空副本不会改写。
 
-- 档位：think = `_select(/专家$/, "think")`、fast = `_select(/快速$/, "fast")`。**锚定的是后缀不是前缀**——菜单项实测带品牌与版本前缀（`豆包 2.1 Turbo 专家`），写成 `/^专家/` 会一项都匹配不上。**只切 composer 模式按钮的菜单项，无独立思考开关、无模型选择。**
+- 只切输入框的模式菜单。思考选“专家”，快速选“快速”，允许“豆包 2.1 Turbo 专家”等带品牌与版本的标题。2026-12-24 实测专家标题后追加了说明，`span.shrink-0` 指向说明。新旧入口的内置选择、菜单勾选确认、预设读取均用 `_modeLabel()` 取模式标题，避免整行文字和说明影响匹配。
 - `state()` 读模式按钮文本：`/专家$/` 或 `/^豆包\s+[\d.]/`→think、`/快速$/`→fast、**其余 → null**。「超能模式」是**历史档位**（2026-08-31 真机复核菜单只剩 `豆包 快速` / `豆包 2.1 Turbo专家` 两项），`state()` 里**没有它的判定分支**：它若回归会落进「其余 → null」，表现为档位读不出，统一编排保留未确认提示后继续发送。`^豆包\s+版本号` 这条分支是因为选中专家档后按钮只回显 `豆包 2.1 Turbo`、后缀被吃掉（真机 2026-08-26）。
 - `_select(re, expected)` 的第二参是**幂等短路的判据**：先 `state() === expected` 就直接返回，不开菜单。改档位正则时两个参数要一起对，只改正则会让短路永久失效（每次群发都白开一次菜单）。`_modeBtn()` 从候选中取离 composer 最近者，避免撞到侧栏标题；`_select` 最多 3 轮，`openMenu` 展开后对 `[role="menuitem"]` 用**原生 `item.click()`**，每轮 `escMenus()`；按钮缺失或 3 轮未选中都抛异常。
 - **2026-12 闭合态可读回退**：当 `button[data-testid="chat_input_action_model"]` 闭合态直接带有可见模式文案（如 `快速` / `专家`）时，`state()` 零开菜单直接返回对应粗档位；若菜单展开时菜单勾选与按钮文本矛盾则 fail-closed 返回 `null`。

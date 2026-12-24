@@ -44,14 +44,10 @@
     // React 异步移除菜单，确认关闭后才能重新打开；超时后只发 Escape，不再选择。
     if (rootsFor(trigger).length && !await S.waitFor(() => !rootsFor(trigger).length, 500, 40, deadline)) invalid();
   }
-  const effortHome = el => {
-    const home = el.closest('[role="group"][aria-labelledby], [role="menu"][aria-labelledby]');
-    const title = document.getElementById(home?.getAttribute('aria-labelledby') || '');
-    return title && /^(effort|强度|思考强度|努力)/i.test((title.textContent || '').trim()) ? home : null;
-  };
+  a._closeMenus = closeMenus;
   function entries(roots, effort = false) {
     const elements = new Set(roots.flatMap(root => [...root.querySelectorAll('[role="menuitemradio"]')]));
-    return [...elements].filter(el => visible(el) && enabled(el) && !!effortHome(el) === effort)
+    return [...elements].filter(el => visible(el) && enabled(el) && !!a._effortOwner(el) === effort)
       .map(el => { const label = texts(el)[0]; if (!name(label, effort ? 24 : 48)) invalid(); return { el, label }; });
   }
   function unique(items, wanted) {

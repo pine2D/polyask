@@ -53,6 +53,8 @@
     // Sol 中在旧目录是第三格。只有本次已复读第二格时，才可据此确认快速。
     if (verifiedIndex === targets.fast.index && ["6.2sol中", "6.2solmedium"].includes(label))
       return { observed: "fast", model: "GPT-6.2 Sol" };
+    // 英文六格末位已显示 Ultra。只认实测组合，不把其它模型的 Ultra 当成同一档。
+    if (label === "6.2astraultra") return { observed: "think", model: "GPT-6.2 Astra" };
     for (const [observed, { models, efforts }] of Object.entries(targets)) {
       const model = models.find(name => efforts.some(effort => jointLabel(name + effort) === label));
       if (model) return { observed, model };

@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 
-const { source, fakeRuntime } = require("./lib/intl-harness");
+const { source, fakeRuntime, fakeClaudeRuntime } = require("./lib/intl-harness");
 
 function twentyPixelComposerMustBeFound() {
   const composer = { // 19.98 而非 20：页面缩放会让标称 20px 的单行编辑器算出小数高度
@@ -34,20 +34,20 @@ function claudeModelInMoreMenuMustBeSelected() {
   const clicked = [];
   let expanded = false;
   const attr = (map) => ({ getAttribute: (name) => (name in map ? map[name] : null) });
-  const sonnet = Object.assign({ textContent: "Sonnet 5Most efficient for everyday tasks" }, attr({ "aria-checked": "true" }));
-  const fable = Object.assign({ textContent: "Fable 5" }, attr({ "aria-checked": "false" }));
-  const more = Object.assign({ textContent: "More models" }, attr({ "aria-haspopup": "menu" }));
+  const sonnet = Object.assign({ closest: () => null, textContent: "Sonnet 5Most efficient for everyday tasks" }, attr({ "aria-checked": "true" }));
+  const fable = Object.assign({ closest: () => null, textContent: "Fable 5" }, attr({ "aria-checked": "false" }));
+  const more = Object.assign({ closest: () => null, textContent: "More models" }, attr({ "aria-haspopup": "menu" }));
   const document = {
     querySelector: (selector) => selector === '[data-testid="model-selector-dropdown"]'
-      ? attr({ "aria-label": "Model: Sonnet 5 Medium" })
-      : (selector === '[role="menuitemradio"]' ? sonnet : null),
+      ? { id: "picker", ...attr({ "aria-label": clicked.includes(fable) ? "Model: Fable 5 Medium" : "Model: Sonnet 5 Medium" }) }
+      : (['[role="menuitemradio"]', '[role="menuitemradio"],[role="menuitem"]'].includes(selector) ? sonnet : null),
     querySelectorAll: (selector) => {
       if (selector === '[role="menuitemradio"]') return expanded ? [sonnet, fable] : [sonnet];
       if (selector === '[role="menuitem"][aria-haspopup="menu"]') return [more];
       return [];
     },
   };
-  const S = fakeRuntime(document, clicked, (el) => { if (el === more) expanded = true; });
+  const S = fakeClaudeRuntime(document, clicked, (el) => { if (el === more) expanded = true; });
   vm.runInNewContext(source("adapters-claude.js"), { window: { __AMS: S }, t: (key) => key, document, console });
   return S.adapters["claude.ai"]._selectModel(/fable\s*5/i).then(() => {
     assert.ok(clicked.includes(fable), "Claude 深度思考模型必须能从 More models 子菜单选中");

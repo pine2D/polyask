@@ -11,7 +11,7 @@
   function items() {
     const menu = root(); if (!menu) return [];
     return [...menu.querySelectorAll('[role="menuitem"],[role="menuitemradio"]')].filter(P.visible).filter(P.enabled).map(el => ({ el,
-      label: P.text(el.querySelector('span.shrink-0')) || P.firstText(el),
+      label: a._modeLabel(el),
       selected: el.getAttribute('aria-checked') === 'true' || !!el.querySelector(':scope > svg') }));
   }
   const close = deadline => P.close(() => [root()].filter(Boolean), deadline, d => a._closeModeMenu(d));

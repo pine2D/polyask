@@ -22,4 +22,12 @@ function fakeRuntime(document, clicked, onOpen) {
   return runtime;
 }
 
-module.exports = { source, fakeRuntime };
+// 精简夹具只有一个菜单。归属、隐藏和禁用等 DOM 行为由 Claude 的 jsdom 用例验证。
+function fakeClaudeRuntime(document, clicked, onOpen) {
+  const runtime = fakeRuntime(document, clicked, onOpen);
+  runtime.presetDom = { owned: () => document, visible: () => true, enabled: () => true,
+    firstText: el => el.textContent.trim() };
+  return runtime;
+}
+
+module.exports = { source, fakeRuntime, fakeClaudeRuntime };

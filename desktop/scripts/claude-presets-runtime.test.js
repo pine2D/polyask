@@ -5,6 +5,96 @@ const { presetPage } = require('./lib/claude-presets-harness');
 const extra = { model: 'Fable 5.2', effort: 'Extra' };
 const plain = value => JSON.parse(JSON.stringify(value));
 
+const sonnet = {
+  initial: 'Sonnet 5.6', promotions: ['Fable 5.2', 'Opus 5.6'], nestedEffort: true, effortGroup: true,
+  choices: { 'Sonnet 5.6': ['Low', 'Medium', 'High', 'Extra', 'Max'], 'Haiku 5.5': [], 'Sonnet 5.5': ['Medium'] },
+  submenu: true, scopedEscape: true
+};
+
+test('Claude resolves the Effort submenu through its own labelled group and restores exact presets', async () => {
+  const p = presetPage(sonnet);
+  try {
+    const options = plain(await p.command({ kind: 'options' }));
+    assert.equal(options.ok, true);
+    assert.deepEqual(options.catalog.models, Object.keys(sonnet.choices));
+    assert.deepEqual(options.catalog.efforts, sonnet.choices[sonnet.initial]);
+    const result = await p.command({ kind: 'verify', preset: { model: sonnet.initial, effort: 'Max' } });
+    assert.equal(result.ok, true);
+    assert.deepEqual(p.clicks, ['effort:Max', 'effort:Medium']);
+    assert.equal(p.menus(), 0);
+  } finally { p.close(); }
+});
+
+test('Claude uses a selectable Sonnet 5.6 when preferred models are absent, never the plan links', async () => {
+  const p = presetPage(sonnet);
+  try {
+    for (const [tier, effort] of [['think', 'Max'], ['think', 'Max'], ['fast', 'Medium']]) {
+      const result = await p.dispatch({ cmd: 'setTier', tier });
+      assert.equal(result.ok, true);
+      assert.equal(result.selection.outcome, 'alternative');
+      assert.equal(result.selection.observed, tier);
+      assert.equal(result.selection.model, 'Sonnet 5.6');
+      assert.equal(p.a.state(), tier);
+      assert.deepEqual(p.state, { model: 'Sonnet 5.6', effort });
+      assert.equal(p.menus(), 0);
+    }
+    assert.deepEqual(p.clicks, ['effort:Max', 'effort:Medium']);
+  } finally { p.close(); }
+});
+
+test('Claude rejects ambiguous or disabled alternatives and ignored model clicks', async () => {
+  for (const change of [{ duplicate: sonnet.initial }, { disabled: sonnet.initial },
+    { initial: 'Sonnet 5.5', ignore: 'model:Sonnet 5.6' }]) {
+    const p = presetPage({ ...sonnet, ...change });
+    try {
+      await assert.rejects(p.a.think(Date.now() + 5000));
+      assert.deepEqual(p.clicks, change.ignore ? ['model:Sonnet 5.6'] : []);
+      assert.equal(p.menus(), 0);
+    } finally { p.close(); }
+  }
+});
+
+test('Claude waits for the preferred model inside a partially populated menu', async () => {
+  for (const submenu of [false, true]) {
+    const p = presetPage({ ...sonnet, submenu, delayModel: 'Fable 5.2',
+      choices: { ...sonnet.choices, 'Fable 5.2': ['Medium', 'Max'] } });
+    try {
+      const result = await p.dispatch({ cmd: 'setTier', tier: 'think' });
+      assert.equal(result.ok, true);
+      assert.deepEqual(p.state, { model: 'Fable 5.2', effort: 'Max' });
+      assert.deepEqual(p.clicks, ['model:Fable 5.2', 'effort:Max']);
+      assert.equal(p.menus(), 0);
+    } finally { p.close(); }
+  }
+});
+
+test('Claude ignores unrelated radios when the model menu loses its owner', async () => {
+  const p = presetPage(sonnet);
+  try {
+    const d = p.dom.window.document;
+    d.querySelector('button').removeAttribute('id');
+    const trap = d.createElement('div');
+    trap.setAttribute('role', 'menuitemradio');
+    trap.textContent = 'Fable 5.2';
+    trap.onclick = () => p.clicks.push('foreign');
+    d.body.append(trap);
+    await assert.rejects(p.a.think(Date.now() + 1000));
+    assert.equal(p.clicks.length, 0);
+    assert.equal(p.menus(), 0);
+  } finally { p.close(); }
+});
+
+test('Claude confirms a nested Effort selection even when closing menus retain matching IDs', async () => {
+  const p = presetPage({ ...sonnet, keepClosed: true, groupTitle: '思考强度',
+    choices: { ...sonnet.choices, 'Fable 5.2': ['Medium', 'High', 'Max'] } });
+  try {
+    const result = await p.dispatch({ cmd: 'setTier', tier: 'think' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(p.clicks, ['model:Fable 5.2', 'effort:Max']);
+    assert.equal(p.dom.window.document.querySelectorAll('[role="menu"]:not([data-closed])').length, 0);
+  } finally { p.close(); }
+});
+
 test('reads the current exact pair without opening any menu', () => {
   const p = presetPage();
   try {
@@ -187,6 +277,8 @@ test('Claude excludes closed Base UI menus whose exit animations retain geometry
     const result = await p.command({ kind: 'options' });
     assert.equal(result.ok, true);
     assert.deepEqual(plain(result.catalog.efforts), ['Low', 'Medium', 'High', 'Extra', 'Max']);
+    assert.equal((await p.dispatch({ cmd: 'setTier', tier: 'think' })).ok, true);
+    assert.deepEqual(p.clicks, ['effort:Max']);
     assert.equal(p.dom.window.document.querySelectorAll('[role="menu"]:not([data-closed])').length, 0);
     assert.equal(p.dom.window.document.querySelector('button').getAttribute('aria-expanded'), 'false');
   } finally { p.close(); }
