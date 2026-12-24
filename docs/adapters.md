@@ -328,6 +328,7 @@ Claude 新助手根的 `data-is-streaming="true"` 也可提供生成中正向证
 
 ### 元宝（`yuanbao.tencent.com`，**`desktop/src/site-runtime/adapters-yuanbao.js`**）
 
+- **长问题归属**：用户消息绑定后，元宝可能在正文旁补上展开控件（2026-12-24 实测）。`history-adapters.js` 仍用 `.agent-chat__list__item--human` 计数和配对。该消息内有 `.agent-chat__conv--human__expand-toggle` 时，只取唯一的 `.hyc-content-text` 校验原题。缺失或多处命中时保留整条消息校验，不按按钮文案截尾。回放见 `desktop/scripts/dom-fixture-replay.test.js`。
 - **本站单独一卷**：`adapters-cn2.js` 当时贴着 300 行上限，2026-09-15 加模型子菜单逻辑时拆出元宝，现名 `adapters-yuanbao.js`（Kimi / 智谱留在 `cn2`）。
 - **2026-12 原生旗舰快档策略**：原生模型按 `Hy<n>` 无版本号择优（排除第三方 `DeepSeek` 与 `flash`/preview 干扰）。`think` 选最高原生 `Hy<n>` + `Expert`；`fast` 优先留在当前最高原生正式版 `Hy4 + Instant`，仅当该模型不提供 `Instant`（如旧版 `Hy4 preview`）时才回退至次高原生模型 `Hy3 + Instant`。
 - 2026-11-18 模型菜单列出 `Hy4`、`Hy3`、`DeepSeek`。正式版 Hy4 有 Instant、Thinking、Expert 三个模式。思考选 Hy4 + Expert，快速选 Hy3 + Instant。切档时分别检查模型和模式，即使触发器已显示 Instant，也要核对模型。9 月的旧菜单仍可用 Hy4 preview，其唯一模式是 Expert。

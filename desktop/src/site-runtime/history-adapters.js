@@ -113,13 +113,15 @@
         const order = user.compareDocumentPosition(answer);
         if ((order & 1) || !(order & 4) || user.contains(answer)) answer = null;
       }
-      // 豆包：只读唯一的消息正文容器，气泡里的时间戳/操作条/状态位不算原文（与 history-locate.js 的第 ② 级同取法）。
-      const doubaoText = host === "doubao.com" ? user.querySelectorAll?.('[data-testid="message_text_content"]') || [] : [];
+      // 豆包的时间戳、元宝后挂载的展开控件都在正文外。只认唯一正文，不能从多段里挑一段匹配。
+      const bodies = host === "doubao.com" ? user.querySelectorAll?.('[data-testid="message_text_content"]')
+        : host === "yuanbao.tencent.com" && user.querySelector(".agent-chat__conv--human__expand-toggle")
+          ? user.querySelectorAll(".hyc-content-text") : null;
       const textNode = host === "kimi.com" ? user.querySelector(".user-content") || user
         : host === "chatgpt.com" ? user.querySelector('[data-user-message-bubble]') || user
         : host === "chatglm.cn" ? user.querySelector(".user-message-item__text-content") || user
         : host === "gemini.google.com" ? user.querySelector('[data-testid="user-prompt-content"]') || user
-        : doubaoText.length === 1 ? doubaoText[0] : user;
+        : bodies?.length === 1 ? bodies[0] : user;
       const text = host === "gemini.google.com" && textNode === user
         ? [...user.querySelectorAll(".query-text-line")].map(node => node.innerText || node.textContent || "").join("\n")
         : textNode.innerText || textNode.textContent || "";

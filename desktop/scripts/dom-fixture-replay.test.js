@@ -30,6 +30,54 @@ for (const name of listFixtures()) {
   });
 }
 
+test("Yuanbao keeps the bound reply when the expand control appears, but rejects an edited prompt", async t => {
+  const run = replayFixture("yuanbao-single-turn", { path: "/chat/" });
+  t.after(run.close);
+  const { document, window, S, meta } = run;
+  const user = marked(document, "user"), reply = marked(document, "answer-root");
+  const body = user.querySelector(".hyc-content-text"), list = user.parentElement;
+  const prompt = "Keep the word Expand";
+  user.remove();
+  reply.remove();
+  body.textContent = prompt;
+  S.history.begin("turn", prompt);
+  list.append(user);
+  await Promise.resolve();
+  assert.equal(S.history.submitted("turn"), true);
+  window.history.pushState(null, "", meta.path);
+  const toggle = document.createElement("div");
+  toggle.className = "agent-chat__conv--human__expand-toggle";
+  toggle.textContent = "Expand";
+  user.querySelector(".agent-chat__bubble__content").append("\n", toggle);
+  await Promise.resolve();
+  list.append(reply);
+  await Promise.resolve();
+  const snapshot = S.history.snapshot("turn");
+  assert.equal(snapshot.owned, true);
+  assert.equal(snapshot.url, `https://${meta.host}${meta.path}`);
+  assert.equal(snapshot.text, S.toMarkdown(marked(document, "answer")));
+  const collect = () => run.send({ source: "AMS", cmd: "collectAnswer", historyToken: "turn" });
+  toggle.textContent = "收起";
+  assert.equal((await collect()).text, snapshot.text);
+  body.textContent = prompt + " changed";
+  await Promise.resolve();
+  assert.equal(S.history.snapshot("turn").captureCode, "prompt_mismatch");
+  assert.equal((await collect()).text, null);
+});
+
+test("Yuanbao never matches just the first fragment of a longer message", t => {
+  const run = replayFixture("yuanbao-single-turn");
+  t.after(run.close);
+  const user = marked(run.document, "user");
+  const body = user.querySelector(".hyc-content-text");
+  body.insertAdjacentHTML("afterend", '<div class="hyc-content-text">More text</div>');
+  user.querySelector(".agent-chat__bubble__content").insertAdjacentHTML("beforeend",
+    '<div class="agent-chat__conv--human__expand-toggle">展开</div>');
+  const turn = run.adapter.historyTurn();
+  assert.equal(turn.userCount, 1);
+  assert.match(turn.text, /More text/);
+});
+
 test("synthetic Kimi fixture: thinking section is excluded and both copy paths read the same answer", async () => {
   const run = replayFixture("kimi-synthetic");
   try {
