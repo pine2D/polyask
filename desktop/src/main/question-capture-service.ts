@@ -84,8 +84,9 @@ export class QuestionCaptureService {
           const joining = this.inFlight.has(entry.token);
           const read = this.readOnce(entry, epoch, deadline);
           const owned = await read.work;
-          // 旧读可能早已临近超时，或开始于完成信号之前。仅在原交接预算内串行补读一次。
-          if ((read.completedDuringRead || (joining && !owned)) && epoch === this.epoch
+          // 旧读可能临近超时，或开始于完成信号、静默期满之前。仅在原交接预算内串行补读一次。
+          const due = joining && (!owned || this.questions.handoffDelay([entry.site]) === 0);
+          if ((read.completedDuringRead || due) && epoch === this.epoch
             && Date.now() < deadline && this.questions.token(entry.site) === entry.token) {
             await this.readOnce(entry, epoch, deadline).work;
           }

@@ -89,6 +89,27 @@ test("run collection retains the observed tier and rechecks saved text after a m
   } finally { db.close(); }
 });
 
+test("a failed progress read cannot hide a sealed answer or make it stand in for a failed retry write", async () => {
+  const db = DesktopDatabase.open(":memory:");
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => "local" });
+  const request = { runId: "one", sites: ["claude", "kimi"] as const, text: "Q", tier: null, images: [] };
+  try {
+    history.begin(request);
+    for (const site of request.sites) {
+      const token = history.token(site)!;
+      history.result("one", { site, ok: true }, token);
+      history.accept(site, { token, owned: true, text: site, ended: true });
+    }
+    db.questions.runAnswerProgress = () => { throw Error("display failed"); };
+    assert.equal(history.getRunProgress("one")?.state, "unavailable");
+    assert.equal(history.collectionSource("one", "claude")?.answer.answerMarkdown, "claude");
+    db.questions.putAnswer = () => { throw Error("write failed"); };
+    assert.equal(history.begin({ ...request, sites: ["kimi"] }), null);
+    assert.equal(history.collectionSource("one", "kimi"), null, "do not reuse the superseded answer");
+    assert.equal(history.collectionSource("one", "claude")?.answer.answerMarkdown, "claude");
+  } finally { db.close(); }
+});
+
 test("collection preserves product order and reports missing answers", async () => {
   const deadlines: number[] = [];
   const service = new CollectionService(

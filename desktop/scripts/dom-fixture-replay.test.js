@@ -61,6 +61,11 @@ test("history begin/snapshot runs against jsdom MutationObserver on a replayed c
     assert.equal((await capture("tok-1")).text, snapshot.text);
     assert.equal((await capture("tok-1")).state, "fast");
     assert.equal((await capture("stale")).text, null, "迟到请求不能读取另一轮");
+    run.S.history.snapshot = () => ({ ...snapshot, ended: true });
+    run.S.getState = () => "think";
+    const frozen = await capture("tok-1");
+    assert.equal(frozen.text, snapshot.text);
+    assert.equal(frozen.state, undefined, "冻结后页面变化不能替旧回答补档位");
     run.S.history.snapshot = () => ({ token: "other", owned: true, text: "Other" });
     assert.equal((await capture("tok-1")).text, null, "回包必须属于指定尝试");
     run.S.history.snapshot = () => ({ token: "tok-1", owned: false, text: "Other" });

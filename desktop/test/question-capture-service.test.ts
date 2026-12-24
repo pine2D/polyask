@@ -85,6 +85,27 @@ test("a nearly expired background probe cannot consume the retry's fresh evidenc
   } finally { capture.dispose(); db.close(); }
 });
 
+test("handoff joining a read started just before quiet expiry verifies the candidate after expiry", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const { db, history, q, token } = fixture();
+  const pending = deferredSnapshot();
+  const final = { token, owned: true, text: "Final" };
+  let reads = 0;
+  const capture = new QuestionCaptureService(history, async () => ++reads === 1 ? pending.promise : final);
+  try {
+    history.complete("test-run", "claude");
+    history.accept("claude", final, history.readMark());
+    t.mock.timers.tick(SEAL_QUIET_MS - 100);
+    const poll = capture.tick();
+    t.mock.timers.tick(150);
+    const flush = capture.flush(["claude"]);
+    pending.resolve(final);
+    await Promise.all([poll, flush]);
+    assert.equal(db.questions.answers(q.id)[0].capture, "complete");
+    assert.equal(reads, 2);
+  } finally { capture.dispose(); db.close(); }
+});
+
 test("handoff obtains a fresh candidate when completion arrives during a background read", async () => {
   const { db, history, token } = fixture();
   const pending = deferredSnapshot();

@@ -29,7 +29,7 @@ interface CaptureEntry {
 }
 export class QuestionHistoryService {
   private readonly progress: QuestionRunProgressTracker;
-  private lastRun: { lifecycle: number; runId: string; id: string } | null = null;
+  private lastRun: { lifecycle: number; runId: string; id: string; answerIds: Map<SiteKey, string> } | null = null;
   private originalImages: { questionId: string; key: string } | null = null;
   private reportAttachmentFailure: (() => void) | null = null;
   private readonly active = new Map<SiteKey, CaptureEntry>();
@@ -99,10 +99,19 @@ export class QuestionHistoryService {
             started: now, deadline: now + OBSERVATION_MS, ready: false, confirmedAt: null, candidate: null });
         }
       });
-      this.lastRun = { lifecycle: this.repository.lifecycle, runId: request.runId, id: record.id };
-      for (const [site, entry] of pending) this.active.set(site, entry);
+      // 封存后只留本轮各站的尝试 ID。采集不依赖进度查询，也不猜测哪条同步记录属于这次派发。
+      const answerIds = this.lastRun?.id === record.id ? this.lastRun.answerIds : new Map<SiteKey, string>();
+      this.lastRun = { lifecycle: this.repository.lifecycle, runId: request.runId, id: record.id, answerIds };
+      for (const [site, entry] of pending) {
+        answerIds.set(site, entry.answerId);
+        this.active.set(site, entry);
+      }
       return record;
     }, null);
+    if (!record && this.lastRun?.runId === request.runId) {
+      // 本次重试仍会派发，但落库失败时没有可核对的新尝试，不能回退到旧答案。
+      for (const site of request.sites) this.lastRun.answerIds.delete(site);
+    }
     this.progress.begin(request.runId, record?.id ?? null);
     if (record) {
       // Parent/attempt commit and capture lifecycle survive a failed independent BLOB transaction.
@@ -123,15 +132,15 @@ export class QuestionHistoryService {
   }
   token(site: SiteKey): string | undefined { const e = this.active.get(site); return e?.lifecycle === this.repository.lifecycle ? e.token : undefined; }
   collectionSource(runId: string, site: SiteKey) {
-    const entry = this.active.get(site);
-    const active = entry?.runId === runId && entry.lifecycle === this.repository.lifecycle ? entry : null;
-    const id = active?.answerId ?? this.progress.read(runId)?.answers.find(a => a.site === site)?.id;
-    if (!id || this.lastRun?.runId !== runId || this.lastRun.lifecycle !== this.repository.lifecycle) return null;
+    if (this.lastRun?.runId !== runId || this.lastRun.lifecycle !== this.repository.lifecycle) return null;
+    const id = this.lastRun.answerIds.get(site);
+    if (!id) return null;
     const question = this.repository.get(this.lastRun.id);
     if (!question || "deletedAt" in question) return null;
     const answer = this.repository.getAnswer(id);
     if (!answer || "deletedAt" in answer || answer.questionId !== this.lastRun.id || answer.submission !== "submitted") return null;
-    return { answer, token: active?.token };
+    const entry = this.active.get(site);
+    return { answer, token: entry?.answerId === id ? entry.token : undefined };
   }
   releasable(site: SiteKey): boolean { return this.releasableSites.get(site) === this.repository.lifecycle; }
   clearReleaseEvidence(sites: readonly SiteKey[]): void { for (const site of sites) this.releasableSites.delete(site); }

@@ -42,7 +42,7 @@
       let snapshot;
       try { snapshot = S.history?.snapshot(historyToken); } catch (_) {}
       const owned = snapshot?.owned === true && snapshot.token === historyToken;
-      respond(owned ? { text: snapshot.text || null, state: S.getState() } : { text: null });
+      respond(owned ? { text: snapshot.text || null, ...(!snapshot.ended ? { state: S.getState() } : {}) } : { text: null });
       return;
     }
     let text = null;
