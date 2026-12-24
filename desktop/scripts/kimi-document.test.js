@@ -9,7 +9,7 @@ const card = `<div class="pua-ref-renderer"><div class="preview-card card-enable
 const sent = '<div class="chat-content-item-user"><div class="user-content">Question</div></div>';
 const reply = `<div class="process-flow"><div class="chat-content-item-assistant">
   <div class="thinking-container"><div class="markdown">${card.replace("文档", "工具输出")}</div></div>
-  <div class="markdown"><p>说明</p>${card}</div>
+  <div class="markdown-container"><div class="markdown"><p>说明</p>${card}</div></div>
   <div class="okc-cards-container">${card.replace("文档", "别的文件")}</div></div></div>`;
 const paragraph = (text, off = 0) => `<div class="engine-paragraph"><div class="engine-runs"><span
   class="engine-span" data-run-idx="0" data-run-off="${off}">${text}</span></div></div>`;
@@ -19,7 +19,11 @@ const page = (i, body) => `<div class="dock-page-slot" data-page-idx="${i}">
 
 async function fixture(t) {
   const run = replayHtml("", { host: "www.kimi.com", path: "/chat/synthetic" });
-  t.after(run.close);
+  t.after(() => {
+    // 先让采集观察器退出，再销毁 jsdom 的 location 和 iframe。
+    run.window.dispatchEvent(new run.window.Event("popstate"));
+    run.close();
+  });
   const { S, document, send } = run;
   // jsdom 不会产生受信输入。取生产监听器，模拟捕获阶段先于网页按钮生效。
   const pointer = [], listen = document.addEventListener.bind(document);
@@ -30,7 +34,7 @@ async function fixture(t) {
   S.history.begin("token", "Question");
   document.body.insertAdjacentHTML("beforeend", sent + reply);
   await Promise.resolve();
-  const root = document.querySelector(".chat-content-item-assistant > .markdown .preview-card");
+  const root = document.querySelector(".markdown-container .markdown .preview-card");
   const actions = [];
   function show() {
     root.classList.add("active");
@@ -58,6 +62,102 @@ async function fixture(t) {
   };
   return { ...run, root, actions, show, snap, capture, collect, press };
 }
+
+for (const format of ["PDF", "XLSX", "PowerPoint", "Excel", "PPTX"]) {
+  test(`Kimi ${format} keeps the file caption partial in history and both collection paths`, async t => {
+    const { root, snap, capture, actions, send, press, window, show } = await fixture(t);
+    root.querySelector(".subtitle").textContent = format + " · 32.15KB";
+    const first = snap();
+    assert.equal(first.captureCode, "file_caption");
+    assert.match(first.text, /说明/);
+    assert.equal(first.text.includes(format), true);
+    assert.equal(capture().captureCode, "file_caption");
+    assert.deepEqual(actions, []);
+    const { panel } = show();
+    for (const historyToken of [undefined, "token"]) {
+      const read = await send({ source: "AMS", cmd: "collectAnswer", historyToken });
+      assert.equal(read.text, first.text);
+      assert.equal(read.savedCapture, "partial");
+    }
+    const now = window.Date.now();
+    window.Date.now = () => now + 3000;
+    press(root.querySelector("button"));
+    assert.equal(snap().ended, true);
+    assert.equal(snap().captureCode, "file_caption");
+    assert.equal((await send({ source: "AMS", cmd: "collectAnswer", historyToken: "token" })).savedCapture, "partial");
+    assert.equal(panel.isConnected, true);
+    assert.deepEqual(actions, []);
+  });
+}
+
+for (const method of ["semantic", "anchor", "keyless anchor"]) {
+  test(`Kimi ${method} recognises a file in the outer Markdown container`, async t => {
+    const run = replayHtml('<main><section></section><textarea></textarea></main>', { host: "www.kimi.com", path: "/" });
+    t.after(() => { run.window.dispatchEvent(new run.window.Event("popstate")); run.close(); });
+    const { S, document, adapter, window, send } = run;
+    const semantic = method === "semantic", keyless = method === "keyless anchor";
+    const id = keyless ? "" : 'data-archer-id="a-1"';
+    const section = document.querySelector("section");
+    let clicks = 0;
+    section.onclick = () => clicks++;
+    adapter.generation = () => "generating";
+    S.history.begin("token", "Question");
+    section.innerHTML = `<div ${semantic ? 'data-role="user"' : ""}>Question</div>
+      <div ${id} ${semantic ? 'data-role="assistant"' : 'class="chat-content-item-assistant"'}>
+        <div class="markdown-container"><div class="markdown"><p>说明</p>${card.replace("DOCX", "PDF")}</div></div></div>`;
+    await Promise.resolve();
+    const first = S.history.snapshot("token");
+    assert.equal(first.locate, semantic ? "semantic" : "anchor");
+    assert.equal(first.generation, "generating");
+    adapter.generation = () => null;
+    section.querySelector("p").textContent = "说明更新";
+    await Promise.resolve();
+    const now = window.Date.now();
+    window.Date.now = () => now + 3100;
+    const saved = S.history.captureDocument("token", now + 5000);
+    assert.equal(!!saved.ended, keyless);
+    assert.match(saved.text, /说明更新/);
+    assert.equal(saved.captureCode, "file_caption");
+    const read = await send({ source: "AMS", cmd: "collectAnswer", historyToken: "token" });
+    assert.equal(read.savedCapture, "partial");
+    assert.equal(clicks, 0);
+  });
+}
+
+test("Kimi never upgrades the same file caption when its format label is redrawn", async t => {
+  const { root, snap, send, actions } = await fixture(t);
+  const label = root.querySelector(".subtitle");
+  label.textContent = "PDF · 24KB";
+  const first = snap();
+  label.className = "file-meta";
+  assert.equal(snap().text, first.text);
+  assert.equal(snap().captureCode, "file_caption");
+  const live = await send({ source: "AMS", cmd: "collectAnswer", historyToken: "token" });
+  assert.equal(live.savedCapture, "partial");
+  root.closest(".markdown").textContent = "正文";
+  assert.equal(snap().captureCode, "completion_unconfirmed");
+  assert.deepEqual(actions, []);
+});
+
+test("Kimi detects a second unread file even beside an open DOCX, but ignores prose and recommendations", async t => {
+  const { root, show, capture, actions, send } = await fixture(t);
+  const { panel } = show();
+  root.parentElement.insertAdjacentHTML("afterend", card);
+  for (const format of ["DOCX", "PDF"]) {
+    root.parentElement.nextElementSibling.querySelector(".subtitle").textContent = format;
+    const saved = capture();
+    assert.equal(saved.captureCode, "file_caption");
+    assert.match(saved.text, /说明/);
+    assert.doesNotMatch(saved.text, /首段|续段/);
+  }
+  assert.equal(panel.isConnected, true);
+  assert.deepEqual(actions, []);
+  root.closest(".markdown").innerHTML = '<p>PDF、Excel 或 PowerPoint</p><div class="okc-cards-container">' +
+    card.replace("DOCX", "PDF") + "</div>" + card.replace("pua-ref-renderer", "link").replace("DOCX", "PDF");
+  const plain = await send({ source: "AMS", cmd: "collectAnswer" });
+  assert.match(plain.text, /PowerPoint/);
+  assert.equal(plain.savedCapture, undefined);
+});
 
 test("Kimi DOCX reads only the selected file, joins page breaks and keeps the chat explanation", async t => {
   const { snap, show, actions, collect } = await fixture(t);
@@ -94,8 +194,7 @@ for (const [name, change] of [
   ["loading", ({ doc }) => doc.querySelector(".dock-editor-view").setAttribute("aria-busy", "true")],
   ["unmounted page", ({ doc }) => doc.querySelector(".dock-page").remove()],
   ["empty final page", ({ doc }) => doc.querySelectorAll(".dock-page-content")[1].replaceChildren()],
-  ["missing page", ({ doc }) => doc.querySelector(".dock-page-slot").remove()],
-  ["two files", ({ root }) => root.parentElement.insertAdjacentHTML("afterend", card)]
+  ["missing page", ({ doc }) => doc.querySelector(".dock-page-slot").remove()]
 ]) {
   test(`Kimi DOCX rejects ${name} without disturbing an existing preview`, async t => {
     const run = await fixture(t);

@@ -257,14 +257,17 @@ export class QuestionHistoryService {
       // 文件型回答的说明文字可以先保存，文档未就绪时不能仅凭两份相同说明封存。
       const partial = v.generation === "generating" || truncated || pendingDocument;
       const settled = fresh && !v.ended && !partial && !!body;
-      let complete = false;
+      // 不支持读取的文件只存说明。仍要确认生成结束并复读一致，之后即可停止观察、释放页面。
+      const fileCaption = v.captureCode === "file_caption";
+      let stable = false;
       const candidate = e.candidate;
-      if (settled && candidate && candidate.text === v.text) complete = mark!.at - candidate.at >= SEAL_QUIET_MS;
+      if (settled && candidate && candidate.text === v.text) stable = mark!.at - candidate.at >= SEAL_QUIET_MS;
       else if (settled) e.candidate = { text: v.text!, at: now };
       else if (fresh) e.candidate = null;
-      const sealed = complete || !!v.ended || now >= e.deadline;
+      const complete = stable && !fileCaption;
+      const sealed = stable || !!v.ended || now >= e.deadline;
       const text = body ?? current.answerMarkdown;
-      const capture = complete ? "complete" : text ? (partial ? "partial" : "unknown") : sealed ? "unavailable" : "waiting";
+      const capture = complete ? "complete" : text ? (partial || fileCaption ? "partial" : "unknown") : sealed ? "unavailable" : "waiting";
       const conversationUrl = v.url ? this.options.safeUrl?.(site, v.url) ?? null : current.conversationUrl;
       // 迟到确认只升不降：与页内 history.submitted() 同一判据——本次 token 归属成功且不是原文锚点（锚点按本次原文找节点，循环论证）。
       // 已结束（冻结）快照、观察期已过都不升。这里只改记录，绝不触发任何发送或重发。

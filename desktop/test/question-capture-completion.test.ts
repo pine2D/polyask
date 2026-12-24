@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { collectRunAnswer } from "../src/main/collection-service";
 import { DesktopDatabase } from "../src/main/database";
 import { GenerationMonitor } from "../src/main/generation-monitor";
 import { createQuestionCapture } from "../src/main/question-capture-binding";
@@ -11,6 +12,45 @@ import { normalizeHistorySnapshot, type HistorySnapshot } from "../src/shared/qu
 import { isStoredQuestionAnswer, QUESTION_ANSWER_LIMIT } from "../src/shared/question-history";
 
 const request = (runId: string, text = "Question") => ({ runId, sites: ["claude"] as SiteKey[], text, tier: null, images: [] });
+
+test("Kimi file captions stay partial before and after sealing, even for a live collection", async () => {
+  const db = DesktopDatabase.open(":memory:");
+  let now = 1000;
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => "local", now: () => now, safeUrl: (_, url) => url });
+  try {
+    const q = history.begin({ ...request("run"), sites: ["kimi"] })!;
+    const token = history.token("kimi")!;
+    history.result("run", { site: "kimi", ok: true }, token);
+    const url = "https://www.kimi.com/chat/synthetic";
+    const copy = () => db.questions.answers(q.id)[0];
+    const poll = (text: string) => {
+      history.accept("kimi", normalizeHistorySnapshot({ token, owned: true, text, url, locate: "selector",
+        captureCode: "file_caption" }, token), history.readMark());
+      now += SEAL_QUIET_MS + 1;
+    };
+    const live = await collectRunAnswer(history, "run", "kimi", async () => ({ text: "PDF", savedCapture: "partial" }));
+    assert.equal(live.savedCapture, "partial");
+    poll("PDF"); poll("PDF");
+    assert.equal(copy().capture, "partial");
+    assert.equal(copy().sealedAt, null);
+    history.complete("run", "kimi");
+    poll("PDF"); poll("PDF · 35KB");
+    assert.equal(copy().sealedAt, null);
+    poll("PDF · 35KB");
+    const saved = copy();
+    assert.equal(saved.capture, "partial");
+    assert.equal(saved.answerMarkdown, "PDF · 35KB");
+    assert.equal(saved.conversationUrl, url);
+    assert.equal(saved.truncated, false);
+    assert.notEqual(saved.sealedAt, null);
+    assert.equal(isStoredQuestionAnswer(saved), true);
+    assert.equal(history.releasable("kimi"), true);
+    assert.equal(history.token("kimi"), undefined);
+    const alt = await collectRunAnswer(history, "run", "kimi", async () => ({ text: "Unrelated" }));
+    assert.equal(alt.text, saved.answerMarkdown);
+    assert.equal(alt.savedCapture, "partial");
+  } finally { db.close(); }
+});
 
 test("Kimi DOCX captions stay partial until the document has been read twice after completion", () => {
   const db = DesktopDatabase.open(":memory:");

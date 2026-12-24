@@ -20,7 +20,7 @@
     for (const [target, name, handler] of e.listeners || []) target.removeEventListener?.(name, handler, true);
     e.listeners = [];
     e.preview?.release(code !== "interaction");
-    e.preview = null;
+    e.preview = e.caption = null;
     // 结束后快照只读 finalSnapshot 与标量状态；不再把已脱离页面的整轮 DOM 留到下次提问。
     e.observer = e.timer = e.soft = null;
     e.baseline = e.user = e.answer = e.answerRoot = e.onceRoot = null;
@@ -73,9 +73,7 @@
     if (e.ended) return;
     if (!e.user) { stop(e); return; }
     const snapshot = read(e, a, true);
-    if (snapshot.owned && snapshot.text) e.finalSnapshot = {
-      ...snapshot, ended: true, ...(e.captureCode === "answer_pending" ? { captureCode: e.captureCode } : {})
-    };
+    if (snapshot.owned && snapshot.text) e.finalSnapshot = { ...snapshot, ended: true };
     stop(e, "interaction");
   }
   function watchInteraction(e, a) {
@@ -169,9 +167,10 @@
     noteRoot(e, turn.answerRoot || turn.answer);
     // 回答根从没变动过（changedAt 为空）不读：真回答总要流式长出来，一个本来就静止的根多半是回显或测量副本。
     if (!force && (generating || !e.sawGenerating || !e.changedAt || Date.now() - e.changedAt < QUIET_MS)) return { ...base, generation: generating ? "generating" : null };
-    const text = S.toMarkdown(turn.answer);
+    const file = S.kimiDocument?.read(turn.answer);
+    const text = file?.text ?? S.toMarkdown(turn.answer);
     if (!text?.trim()) return { ...base, generation: null };
-    e.finalSnapshot = { ...base, text, generation: null, ended: true };
+    e.finalSnapshot = { ...base, text, generation: null, ended: true, ...(file?.captureCode ? { captureCode: file.captureCode } : {}) };
     stop(e);
     return e.finalSnapshot;
   }
@@ -207,12 +206,15 @@
     const generation = a.generation?.() === "generating" ? "generating" : null;
     const file = S.kimiDocument?.read(turn.answer, e.preview);
     const text = file?.text ?? (typeof turn.answer === "string" ? turn.answer : S.toMarkdown(turn.answer));
-    if (file && !file.body) e.captureCode = "answer_pending";
     if (text?.trim()) { e.answer = turn.answer; e.answerRoot = turn.answerRoot || turn.answer; e.answerKey = turn.answerKey || e.answerKey || null; }
-    if (file && turn.locate === "selector" && !generation && Date.now() < previewDeadline) {
+    // 文件卡重绘可能暂时丢失格式标记。同一轮说明逐字不变时保留原判定。
+    if (file?.captureCode && text) e.caption = { text, code: file.captureCode };
+    const captureCode = e.caption && e.caption.text === text ? e.caption.code : null;
+    if (file?.card && turn.locate === "selector" && !generation && Date.now() < previewDeadline) {
       S.kimiDocument.prepare(e, file);
     }
-    return { token: e.token, owned: true, text: text || null, url: location.href, generation, locate: turn.locate };
+    return { token: e.token, owned: true, text: text || null, url: location.href, generation, locate: turn.locate,
+      ...(captureCode ? { captureCode } : {}) };
   }
   S.history = {
     normalize, route,
@@ -287,7 +289,7 @@
     if (entry.ended) return { captureCode: entry.captureCode, ...(entry.finalSnapshot || { token, owned: false, ended: true }), ...slow };
     try {
       const value = read(entry, adapter(), false, previewDeadline);
-      return { ...value, captureCode: entry.captureCode || (!value.owned ? "turn_unconfirmed" : !value.text ? "answer_pending" : value.generation !== "generating" ? "completion_unconfirmed" : null), ...slow };
+      return { ...value, captureCode: value.captureCode || entry.captureCode || (!value.owned ? "turn_unconfirmed" : !value.text ? "answer_pending" : value.generation !== "generating" ? "completion_unconfirmed" : null), ...slow };
     } catch (_) { return { token, owned: false, captureCode: "runtime_error", ...slow }; }
   }
 }());

@@ -5,7 +5,7 @@ import { QUESTION_ANSWER_LIMIT } from "./question-history";
 // 本轮归属用的是哪一级定位（site-runtime history-adapters.js ① / history-locate.js ②③）。
 // 只做诊断记账：主进程内存计数 → 诊断报告白名单行；不持久化、不进 SITE_CODES、不产用户可见文案。
 export const CAPTURE_LOCATES = ["selector", "semantic", "anchor"] as const;
-export const CAPTURE_REASONS = ["turn_unconfirmed", "prompt_mismatch", "answer_pending", "thinking_only", "completion_unconfirmed",
+export const CAPTURE_REASONS = ["turn_unconfirmed", "prompt_mismatch", "answer_pending", "file_caption", "thinking_only", "completion_unconfirmed",
   "route_changed", "turn_changed", "answer_changed", "interaction", "capture_expired", "runtime_error", "superseded", "capture_cancelled"] as const;
 export type CaptureReason = typeof CAPTURE_REASONS[number];
 export const isCaptureReason = (value: unknown): value is CaptureReason => CAPTURE_REASONS.includes(value as CaptureReason);

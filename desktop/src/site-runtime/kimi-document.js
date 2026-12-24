@@ -1,12 +1,11 @@
-// Kimi 文件回答：只看回答内的 DOCX 卡和它选中的官方预览，不下载、不读取文件地址或网页内部状态。
+// Kimi 文件回答：只读 DOCX 的官方预览，其他已识别文件只存聊天说明。不下载或读取文件地址。
 (function () {
   "use strict";
   const S = window.__AMS;
   if (!S || !/^(?:www\.)?kimi\.com$/.test(location.hostname)) return;
 
   const label = (node, selector) => node.querySelector(selector)?.textContent.trim() || "";
-  const cards = root => [...root.querySelectorAll(".pua-ref-renderer .preview-card")]
-    .filter(card => /^DOCX\b/i.test(label(card, ".subtitle")) && !card.closest(".thinking-container"));
+  const captionOnly = /^(?:PDF|XLSX?|Excel|PPTX?|PowerPoint)\b/i;
   function selected(card, title) {
     const panels = document.querySelectorAll(".side-panel");
     if (!title || !card?.isConnected || label(card, ".title") !== title || !card.classList.contains("active")
@@ -47,15 +46,24 @@
   }
 
   function read(root, preview) {
-    if (!root?.matches?.(".markdown") || !root.closest(".chat-content-item-assistant")) return;
-    const files = cards(root);
-    if (!files.length) return;
-    const card = files.length === 1 ? files[0] : null;
-    const title = card && label(card, ".title");
+    // 语义或原文定位可能传入 Markdown 外层。只在本轮回答内认文件卡，保留整段说明。
+    const cards = root?.querySelectorAll?.(".markdown .pua-ref-renderer .preview-card");
+    if (!cards?.length) return;
+    let card;
+    for (const node of cards) {
+      if (node.closest(".thinking-container,.okc-cards-container")) continue;
+      const kind = label(node, ".subtitle");
+      const docx = /^DOCX\b/i.test(kind);
+      // 多份文档无法逐一核对。任何一份缺正文，整条回答都只能保存说明。
+      if (captionOnly.test(kind) || (docx && card)) return { text: S.toMarkdown(root), captureCode: "file_caption" };
+      if (docx) card = node;
+    }
+    if (!card) return;
+    const title = label(card, ".title");
     const same = preview && card === preview.card && title === preview.title;
     const body = (same && preview.saved) || paragraphs(selected(card, title));
     const text = [S.toMarkdown(root), body].filter(Boolean).join("\n\n");
-    return { card, title, text, body };
+    return { card, title, text, body, captureCode: body ? null : "answer_pending" };
   }
 
   // 只有主进程确认本次生成完成后才可触发一次预览。普通快照、手动采集和探测一律只读。

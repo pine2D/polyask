@@ -44,7 +44,8 @@
       const owned = snapshot?.owned === true && snapshot.token === historyToken;
       // 文档未就绪时沿用主进程已存的部分副本及其标记，不能把卡片说明报成完整正文。
       respond(owned && snapshot.captureCode !== "answer_pending"
-        ? { text: snapshot.text || null, ...(!snapshot.ended ? { state: S.getState() } : {}) } : { text: null });
+        ? { text: snapshot.text || null, ...(!snapshot.ended ? { state: S.getState() } : {}),
+          ...(snapshot.captureCode === "file_caption" ? { savedCapture: "partial" } : {}) } : { text: null });
       return;
     }
     let text = null, file;

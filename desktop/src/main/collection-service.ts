@@ -25,6 +25,7 @@ export async function collectRunAnswer(
     if (!latest || latest.answer.id !== answer.id) return { code: "no_answer" };
     answer = latest.answer;
     if (live.text?.trim()) return { text: live.text, code: live.code, ...archiveTier(answer),
+      ...(live.savedCapture === "partial" ? { savedCapture: "partial" } : {}),
       ...(!answer.observation && live.state ? { state: live.state } : {}) };
   }
   if (!answer.answerMarkdown) return { code: live?.code || "no_answer" };
