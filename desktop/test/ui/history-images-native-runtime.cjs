@@ -35,12 +35,22 @@ app.whenReady().then(async()=>{
   const check=async(source,label)=>assert.equal(await js(source),true,label);
   const key=async(keyCode,modifiers=[])=>{if(keyCode==='Enter')keyCode='Return';win.focus();win.webContents.focus();await until('document.hasFocus()','native keyboard focus');await js('window.nativeLastKey=null');win.webContents.sendInputEvent({type:'keyDown',keyCode,modifiers});if(keyCode==='Return')win.webContents.sendInputEvent({type:'char',keyCode:'\r'});win.webContents.sendInputEvent({type:'keyUp',keyCode,modifiers});await pause();await check('window.nativeLastKey?.trusted===true','native trusted key delivered');};
   const click=async(selector)=>{
-    const point=await js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw new Error('missing click target');el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    const point=await js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw new Error('missing click target');
+      el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+      if(!r.width||!r.height||el.disabled||!el.contains(document.elementFromPoint(x,y)))throw new Error('inactive or covered target: '+el.textContent);
+      return {x,y};})()`);
     const zoom=win.webContents.getZoomFactor(),x=Math.round(point.x*zoom),y=Math.round(point.y*zoom);
     win.webContents.sendInputEvent({type:'mouseDown',x,y,button:'left',clickCount:1});
     win.webContents.sendInputEvent({type:'mouseUp',x,y,button:'left',clickCount:1});await pause();
   };
-  const label=async name=>{await js(`(()=>{document.querySelectorAll('[data-native-button]').forEach(n=>n.removeAttribute('data-native-button'));const b=[...document.querySelectorAll('button')].find(n=>n.textContent.trim()===window.nativeImages.copy[${JSON.stringify(name)}]);if(!b)throw new Error('missing label ${name}');b.setAttribute('data-native-button','true');})()`);return '[data-native-button]';};
+  const label=async name=>{
+    await js(`(()=>{document.querySelectorAll('[data-native-button]').forEach(n=>n.removeAttribute('data-native-button'));
+      const scope=document.querySelector('.question-image-dialog')||document;
+      const buttons=[...scope.querySelectorAll('button')].filter(n=>n.textContent.trim()===window.nativeImages.copy[${JSON.stringify(name)}] && n.getClientRects().length);
+      if(buttons.length!==1)throw new Error('missing or ambiguous label ${name}');
+      buttons[0].setAttribute('data-native-button','true');})()`);
+    return '[data-native-button]';
+  };
   const open=async(locale='en',theme='light',short=false,screen='history',extra={})=>{
     win.webContents.setZoomFactor(1);win.setContentSize(1200,short?600:900);nativeTheme.themeSource=theme;
     await win.loadFile(join(output,'index.html'),{query:{locale,screen,...extra}});
@@ -76,7 +86,7 @@ app.whenReady().then(async()=>{
     await check('document.querySelector(".question-image-dialog").dataset.size==="fit" && document.querySelector(".question-image-viewport").scrollTop===0','fit resets image scroll');
     await key('Escape');
     await check('!document.querySelector(".question-image-dialog") && document.activeElement===document.querySelector(\'[data-image-index="1"]\')','Escape returns to the originating thumbnail');
-    await click(await label('questionReask'));
+    await click('.question-reader [data-action="reask-question"]');
     await until('!!document.querySelector(".confirm-dialog")','dirty-draft confirmation');
     await check('window.nativeImages.state().applied===0 && window.nativeImages.state().draft.includes("Unsent")','dirty draft retained before confirmation');
     await js('document.querySelector(".confirm-actions .primary").focus()');await key('Enter');
@@ -141,11 +151,14 @@ app.whenReady().then(async()=>{
     await key('Escape');report.push({scenario:`${locale}-long-landscape-200`,ok:true});
   }
   for(const action of ['edit','reset','close','navigate']){
-    await open();await read();await js('window.nativeImages.delay(true)');await click(await label('questionReask'));
+    await open();await read();await js('window.nativeImages.delay(true)');await click('.question-reader [data-action="reask-question"]');
     if(action==='edit')await js('window.nativeImages.edit("Newer draft")');
     if(action==='reset')await js('window.nativeImages.reset()');
     if(action==='close')await click('.panel-close');
-    if(action==='navigate')await click('.question-header button');
+    if(action==='navigate'){
+      await click('.question-header .question-back');
+      await until('!!document.querySelector(".question-scroll") && !document.querySelector(".question-reader")','back before reask reply');
+    }
     await js('window.nativeImages.release()');await pause();
     await check('window.nativeImages.state().applied===0 && window.nativeImages.state().sends===0 && !document.querySelector(".confirm-dialog")',`late reask suppressed: ${action}`);
     if(action==='reset')await check('window.nativeImages.state().draft==="" && window.nativeImages.state().names.length===0','reset cannot revive draft');

@@ -44,8 +44,8 @@ app.whenReady().then(async () => {
     assert.equal(await run('document.activeElement.tagName'), 'BUTTON', 'reader Tab reaches its first control');
     await key('PageDown');
     assert.equal(await run('document.querySelector(".question-reader").scrollTop') > 0, true, 'native PgDn also works from a reader control');
-    await click('.question-header button');
-    await until('!!document.querySelector(".question-scroll")', 'back to list');
+    await click('.question-header .question-back');
+    await until('!!document.querySelector(".question-scroll") && !document.querySelector(".question-reader")', 'back to list');
     assert.equal(await run('document.activeElement?.type'), 'search', 'return restores search focus');
     const trace = await run('window.pagingKeys');
     assert.equal(trace.length, 5); assert.equal(trace.every(event => event.trusted), true);

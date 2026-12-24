@@ -193,7 +193,7 @@
 }
 .library .folder-detail .archive-body { grid-template-columns: minmax(0, 1fr); }
 .library-menu-trigger, .library .library-menu-trigger { justify-content: center; }
-.library-action-menu button:not(.danger) + button.danger { border-top: 1px solid var(--plat-mid-dark); margin-top: 2px; }
+.library-action-menu button:not(.danger) + button.danger { border-top: 1px solid var(--plat-mid-dark); margin-top: 4px; }
 @media (forced-colors: active) {
   .library .library-status-badge[data-status] { color: CanvasText; background: Canvas; outline: 1px solid CanvasText; }
 }

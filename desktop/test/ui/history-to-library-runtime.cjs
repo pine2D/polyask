@@ -123,8 +123,12 @@ app.whenReady().then(async () => {
         return {dx:s.x+s.width/2-b.x-b.width/2,dy:s.y+s.height/2-b.y-b.height/2};})`);
       check(icons.length === 2 && icons.every(p=>Math.abs(p.dx)<.5&&Math.abs(p.dy)<.5), `${name}: menu icons are centered`);
       await click('.question-prompt-actions .library-menu-trigger');
-      const danger = await js(`(()=>{const s=getComputedStyle(document.querySelector('.library-action-menu button.danger'));return {border:s.borderTopWidth,margin:s.marginTop};})()`);
-      check(parseFloat(danger.border) > 0 && parseFloat(danger.margin) >= 3,
+      const danger = await js(`(()=>{const node=document.querySelector('.library-action-menu button.danger');
+        const s=getComputedStyle(node), r=node.getBoundingClientRect(), before=node.previousElementSibling.getBoundingClientRect();
+        const divider=document.elementFromPoint(r.x+r.width/2,(before.bottom+r.top)/2);
+        return {border:s.borderTopWidth,margin:s.marginTop,gap:r.top-before.bottom,
+          separate:!!divider && divider===node.parentElement};})()`);
+      check(parseFloat(danger.border) > 0 && parseFloat(danger.margin) >= 3 && danger.gap >= 3 && danger.separate,
         `${name}: deletion stays separated from whole-record export (${JSON.stringify(danger)})`);
       await key('Escape');
       const evidence = { name, ...measure, icons, danger }; geometry.push(evidence);
@@ -162,17 +166,18 @@ app.whenReady().then(async () => {
   const oldScroll = await js('document.querySelector(".question-reader").scrollTop');
   const tabsVisible = await js(`(()=>{const r=document.querySelector('.question-site-tabs').getBoundingClientRect(),
     clip=document.querySelector('.question-reader').getBoundingClientRect();return r.top>=clip.top&&r.bottom<=clip.bottom;})()`);
-  // 页内滚动本身会更新阅读位置；此段只隔离切站恢复，物理 select/Tab/鼠标另行覆盖。
-  await js('document.querySelector(".question-site-tabs button:last-child").click()'); await pause();
-  await js('document.querySelector(".question-site-tabs button:first-child").click()'); await pause();
+  check(tabsVisible && oldScroll > 0, 'site tabs remain available after scrolling');
+  await click('.question-site-tabs button:last-child');
+  await until('document.querySelector(".markdown-preview")?.textContent.includes("b1 paragraph")', 'other answer');
+  await click('.question-site-tabs button:first-child');
   check(await js('document.querySelector(".question-attempt-selector select").value === "a1"'), 'returning to a site keeps its older attempt');
   check(Math.abs(await js('document.querySelector(".question-reader").scrollTop') - oldScroll) < 2, 'returning to a site restores answer scroll');
-  await click('.question-header button:not(.panel-close)'); await click('.question-main');
+  await click('.question-header .question-back'); await click('.question-main');
   await until('!!document.querySelector(".markdown-preview")', 'reopened answer');
   check(await js('document.querySelector(".question-attempt-selector select").value === "a1"'), 'back and reopen preserves the selected attempt');
   check(Math.abs(await js('document.querySelector(".question-reader").scrollTop') - oldScroll) < 2, 'back and reopen restores answer scroll');
   console.log(JSON.stringify({ scenario: 'reader-scroll-evidence', tabsVisibleAtSavedPosition: tabsVisible,
-    siteSwitching: 'programmatic-state-only', leavingAndReopening: 'native-mouse', scroll: oldScroll, ok: true }));
+    siteSwitching: 'native-mouse', leavingAndReopening: 'native-mouse', scroll: oldScroll, ok: true }));
   lastStep = 'reader-mermaid-and-links';
   await until('!!document.querySelector(".mermaid-canvas img")', 'saved Mermaid preview');
   await js('document.querySelector(".question-answer-actions > button:last-child").focus()');
@@ -254,7 +259,7 @@ app.whenReady().then(async () => {
   check(await js('!!document.querySelector(".question-reader") && !document.querySelector(".archive-detail")'), 'old create reply cannot navigate a busy surface');
   lastStep = 'departed-body-read';
   await js('window.historyFixture.busy(false);window.historyFixture.readDelay(true)');
-  await click('.question-site-tabs button:last-child'); await click('.question-header button:not(.panel-close)');
+  await click('.question-site-tabs button:last-child'); await click('.question-header .question-back');
   await js('window.historyFixture.resolveRead("b1");window.historyFixture.readDelay(false)'); await pause();
   check(await js('!!document.querySelector(".question-main") && !document.querySelector(".question-reader")'), 'departed read reply cannot restore old detail');
   lastStep = 'prompt-copy-reask';

@@ -15,8 +15,19 @@ app.whenReady().then(async () => {
     const headings = (await accessibility(win)).filter(node => node.role === 'heading');
     assert.equal(headings[0]?.level, 1);
     assert.equal(headings.length > 1 && headings.slice(1).every(node => node.level === 2), true);
-    const style = await win.webContents.executeJavaScript('(()=>{const style=getComputedStyle(document.querySelector(".question-day"));return {size:style.fontSize,weight:style.fontWeight,margin:style.margin}})()');
-    assert.equal(style.size, '12px'); assert.equal(style.weight, '500'); assert.equal(style.margin, '18px 0px 6px');
+    const style = await win.webContents.executeJavaScript(`(()=>{
+      const rows = [...document.querySelectorAll('.question-day')];
+      return rows.map(day => {
+        const s = getComputedStyle(day), r = day.getBoundingClientRect();
+        const title = day.nextElementSibling.querySelector('.question-title').getBoundingClientRect();
+        return {size:s.fontSize,weight:s.fontWeight,margin:s.margin,padding:s.padding,border:s.borderBottomWidth,
+          aligned:Math.abs(r.left+parseFloat(s.paddingLeft)-title.left)<1,
+          fits:day.scrollWidth<=day.clientWidth && r.height>0 && r.bottom<=title.top};
+      });
+    })()`);
+    assert.equal(style.length, headings.length - 1);
+    for (const row of style) assert.deepEqual(row, { size:'11px', weight:'700', margin:'0px', padding:'3px 10px',
+      border:'1px', aligned:true, fits:true });
     await win.webContents.executeJavaScript('window.historyListDone=true; window.historyResult');
     console.log(JSON.stringify({ scenario: 'list-semantics', locale, headings, style, ok: true }));
   }

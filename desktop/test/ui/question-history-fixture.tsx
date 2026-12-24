@@ -108,7 +108,7 @@ async function run() {
     check(document.querySelector('.question-scroll')?.getAttribute('aria-busy') === 'false', 'slow refresh must finish despite intervening polls');
   } else {
     await openFirst(); delay = true; await queueRefresh();
-    if (scenario === 'back') await click('.question-header button');
+    if (scenario === 'back') await click('.question-header .question-back');
     else if (scenario === 'escape') {
       await click(`button[aria-label="${copy.questionMenu}"]`);
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await pause();
@@ -126,7 +126,8 @@ async function run() {
     }
     else if (scenario === 'close') await click('.panel-close');
     else if (scenario === 'switch') {
-      await click('.question-header button'); delay = false;
+      await click('.question-header .question-back'); delay = false;
+      check(!document.querySelector('.question-reader'), 'switch starts from the list');
       await click('[data-question-id="q1"] .question-main');
     } else if (scenario === 'delete') {
       await click(`button[aria-label="${copy.questionMenu}"]`);
@@ -146,7 +147,7 @@ async function run() {
     else if (scenario === 'delete') check(!document.querySelector('.question-reader') && !document.querySelector('[data-question-id="q0"]'), 'late detail must not restore a deleted question');
     else if (scenario === 'slow-detail') check(delayedDetailReads === 1, 'detail polling must not replace an in-flight read while the list refreshes independently');
     else if (scenario?.startsWith('menu-')) check(document.querySelector('.question-reader'), 'Tab keeps the history detail open');
-    else check(cards().length === 50, 'late detail cannot reopen after returning to list');
+    else check(cards().length === 50 && !document.querySelector('.question-reader'), 'late detail cannot reopen after returning to list');
   }
 }
 (window as any).historyResult = run().then(() => ({ ok: true }), error => ({ ok: false, error: String(error) }));
