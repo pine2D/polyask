@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 
 import { RELOAD_COMMIT_CAP_MS } from "../src/main/reload-commit";
 import { SiteHistoryAccess } from "../src/main/site-history-access";
+import { statusForResult } from "../src/main/status";
 import { SITES } from "../src/main/sites";
 import { viewManagerHarness } from "./view-manager-harness";
 
@@ -12,6 +13,28 @@ const ready = (h: ReturnType<typeof viewManagerHarness>, index = 0) => {
   assert.equal(h.status(SITES_KEYS[index]).phase, "ready");
 };
 const SITES_KEYS = ["claude", "chatgpt"];
+
+for (const action of ["back", "reload", "clear"] as const) test(`${action} retires the departed generation probe only`, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = viewManagerHarness();
+  try {
+    ready(h); ready(h, 1);
+    const watcher = h.manager.generationWatcher;
+    h.manager.beginGenerationRun("run", SITES_KEYS);
+    h.manager.markStatus(statusForResult("claude", { ok: true }, "run"));
+    let reply!: (value: { state: string }) => void;
+    h.manager.operations.channel.send = () => new Promise(resolve => { reply = resolve; });
+    const pending = watcher.probe("run", "claude");
+    if (action === "back") assert.equal(h.manager.navigateHistory("claude", -1), true);
+    else if (action === "reload") assert.equal(h.manager.reload("claude"), true);
+    else assert.equal(await h.manager.clearSiteData("claude"), true);
+    reply({ state: "generating" });
+    await pending;
+    assert.equal(h.status("claude").generation, undefined);
+    assert.equal(watcher.monitor.accepts("run", "claude"), false);
+    assert.equal(watcher.monitor.accepts("run", "chatgpt"), true);
+  } finally { h.window.emit("closed"); }
+});
 const plain = (h: ReturnType<typeof viewManagerHarness>, site: string) => {
   const status = h.status(site);
   return { phase: status.phase, code: status.code ?? null };

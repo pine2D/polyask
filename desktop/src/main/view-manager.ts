@@ -319,7 +319,7 @@ export class ViewManager {
   beginGenerationRun(runId: string, sites: readonly SiteKey[], submission = true): void {
     this.captureGuards.invalidateRelease(sites);
     const resumed = this.generationWatcher.beginRun(runId, sites, submission);
-    if (submission) this.statuses.beginSubmission(resumed);
+    if (submission) this.statuses.beginSubmission(runId, resumed);
   }
 
   watchGeneration(runId: string, site: SiteKey, resumed = false): void {

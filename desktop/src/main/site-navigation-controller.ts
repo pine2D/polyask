@@ -79,6 +79,7 @@ export class SiteNavigationController {
 
   beginNavigation(site: SiteKey, reloading?: WebContents, ignoreCache = false): void {
     this.historyAccess.reloads.replace(site);
+    this.deps.invalidateGeneration(site);
     this.deps.statuses.beginNavigation(site);
     if (reloading) this.historyAccess.reload(site, reloading, ignoreCache);
   }

@@ -6,6 +6,22 @@ import { GenerationMonitor } from '../src/main/generation-monitor';
 import { upgradedSubmissionStatus } from '../src/main/submission-upgrade';
 import { siteStatusRunId, type SiteStatus } from '../src/shared/protocol';
 import type { SiteKey } from '../src/shared/contracts';
+import { viewManagerHarness } from './view-manager-harness';
+
+test('when all probes were cancelled, a confirmed subset retry keeps the other cancellation badges', () => {
+  const h = viewManagerHarness();
+  try {
+    const sites = ['claude', 'chatgpt'] as const;
+    h.manager.beginGenerationRun('run', sites);
+    h.manager.cancelGenerationRun(sites);
+    for (const site of sites) h.manager.markStatus(statusForResult(site, { ok: false, code: 'cancelled' }, 'run'));
+    h.manager.beginGenerationRun('run', ['claude']);
+    assert.equal(h.status('chatgpt').submission?.state, 'cancelled');
+    assert.equal(h.manager.generationWatcher.monitor.accepts('run', 'chatgpt'), false);
+    h.manager.beginGenerationRun('next', ['claude']);
+    assert.equal(h.status('chatgpt').submission, undefined);
+  } finally { h.window.emit('closed'); }
+});
 
 test('submission establishes generation identity while a page failure retains it separately', () => {
   const submitted = statusForResult('claude', { ok: true }, 'run-a') as any;

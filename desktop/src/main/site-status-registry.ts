@@ -88,8 +88,10 @@ export class SiteStatusRegistry {
     );
   }
 
-  beginSubmission(resumed: boolean): void {
-    beginSubmissionRun(resumed, this.runStatus, (site) => this.onStatus(this.current(site)));
+  beginSubmission(runId: string, resumed: boolean): void {
+    // 全部取消时已无生成探测，但同轮只重试一部分站点，其他站仍是已取消。
+    const sameRun = resumed || [...this.runStatus.values()].some(status => status.submission?.runId === runId);
+    beginSubmissionRun(sameRun, this.runStatus, (site) => this.onStatus(this.current(site)));
   }
 
   resetRun(): void {
