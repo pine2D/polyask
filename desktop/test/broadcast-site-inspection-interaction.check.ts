@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import webpack from 'webpack';
 
 test('production root inspection refuses closed sites and waits for explicit manual reselection', async () => {
@@ -20,12 +19,15 @@ test('production root inspection refuses closed sites and waits for explicit man
   });
   writeFileSync(join(output,'index.html'), '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="bundle.js"></script>');
   const binary = require('electron') as string, args = [join(__dirname,'ui/broadcast-inspection-runtime.cjs'),output];
-  const headless = process.platform === 'linux' && !process.env.DISPLAY;
-  const result = spawnSync(headless?'xvfb-run':binary, headless?['-a',binary,...args]:args,
-    {encoding:'utf8',timeout:45000,env:{...process.env,ELECTRON_RUN_AS_NODE:''}});
-  writeFileSync(join(output,'runtime.log'), `${result.stdout}\n${result.stderr}`);
   console.log(`Root inspection evidence: ${output}`);
-  assert.equal(result.status, 0, `${result.error?.message ?? ''}\n${result.stderr}`);
+  const { runOwnedNative } = require('../scripts/lib/owned-native-process.mjs');
+  const headless = process.platform === 'linux';
+  await runOwnedNative({ command: headless ? 'xvfb-run' : binary,
+    args: headless ? ['-a', '-s', '-screen 0 1920x1200x24', binary, ...args] : args,
+    cwd: join(__dirname, '..'), output, timeout: 45000,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '', WAYLAND_DISPLAY: '', WAYLAND_SOCKET: '',
+      ...(headless ? { DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(output, 'no-session-bus')}` } : {}) },
+    cleanupPaths: () => [join(output, 'profile')] });
   assert.deepEqual(JSON.parse(readFileSync(join(output,'report.json'),'utf8')),
     {ok:true,nativeInput:true,closedSiteBlocked:true,mainRejectionVisible:true,simulatedDriveRace:true,manualReselectionFocused:true,sends:1});
 });

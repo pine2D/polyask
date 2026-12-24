@@ -30,5 +30,7 @@ test('retry review keeps actions visible and all nine choices keyboard reachable
     cleanupPaths: () => [join(output, 'profile')] });
   assert.equal(result.live.length, 0); assert.equal(result.errors.length, 0);
   const report = JSON.parse(readFileSync(join(output, 'report.json'), 'utf8'));
-  assert.equal(report.cases.length, 36); assert.equal(report.errors.length, 0); assert.equal(report.network, 0);
+  assert.equal(report.cases.length, 48);
+  assert.ok(report.cases.filter(({ after }: { after: { list: { scrollTop: number } } }) => after.list.scrollTop > 0).length >= 36);
+  assert.equal(report.errors.length, 0); assert.equal(report.network, 0);
 });

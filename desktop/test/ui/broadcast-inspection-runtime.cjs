@@ -25,6 +25,8 @@ app.whenReady().then(async () => {
     await pause();
   };
   const state = () => js('window.inspectionFixture.state()');
+  const closedNotice = `document.querySelector('.feedback-notice:not([hidden])')?.textContent ===
+    window.inspectionFixture.copy.retrySiteClosed.replace('{site}', 'Claude')`;
   await win.loadFile(join(output, 'index.html'));
   await until('!!document.querySelector("textarea[name=prompt]")', 'root bootstrap');
   await click('textarea[name=prompt]'); await win.webContents.insertText('Check the original site before retrying');
@@ -33,10 +35,13 @@ app.whenReady().then(async () => {
   // Synthetic Drive timing: main removes A before renderer receives the workspace event.
   await js('window.inspectionFixture.mainRemove("claude")');
   await click('.uncertain-retry-trigger'); await click('[data-inspect-site=claude]');
-  await until('document.querySelector(".feedback-notice")?.textContent.includes("Claude is not open")', 'main rejected stale renderer selection');
+  await until(closedNotice, 'main rejected stale renderer selection');
   let result = await state();
   check(result.layouts.length === 0 && result.selections === 0 && result.inspections === 1 && result.selected.join() === 'claude,chatgpt' && result.sends === 1,
     'main rejection must produce guidance without focus, scope mutation or resend');
+  // Dismiss the first rejection so it cannot satisfy the second check.
+  await click('.feedback-bar > button:last-child');
+  await until(`!(${closedNotice})`, 'first guidance dismissed');
   await until('!!document.querySelector(".site-choice[data-site-key=claude] label")', 'site scope');
   await click('.site-choice[data-site-key=claude] label');
   await until('window.inspectionFixture.state().participations === 1', 'send membership saved');
@@ -47,9 +52,9 @@ app.whenReady().then(async () => {
   await js('window.inspectionFixture.mainRemove("claude", true)');
   await until('window.inspectionFixture.state().selected.join() === "chatgpt"', 'A removed and B kept');
   await click('.uncertain-retry-trigger'); await click('[data-inspect-site=claude]');
-  await until('document.querySelector(".feedback-notice")?.textContent.includes("Claude is not open")', 'named closed-site guidance');
+  await until(closedNotice, 'named closed-site guidance');
   result = await state();
-  check(result.layouts.length === 0 && result.selections === 0 && result.selected.join() === 'chatgpt' && result.sends === 1,
+  check(result.layouts.length === 0 && result.selections === 0 && result.inspections === 1 && result.selected.join() === 'chatgpt' && result.sends === 1,
     'closed-site inspection cannot focus B, alter scope, or send');
   check(await js('document.querySelector(".site-choice[data-site-key=claude] label") !== null'), 'guidance opens the site list');
   await click('.site-choice[data-site-key=claude] label');
