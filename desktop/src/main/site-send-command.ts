@@ -65,7 +65,8 @@ export function collectSiteAnswer(
   pageFailure: string | null,
   reloading: boolean,
   commands: SiteCommandChannel,
-  deadline: number
+  deadline: number,
+  historyToken?: string
 ): Promise<SiteCollectionResult> {
   if (!view || view.webContents.isDestroyed()) return Promise.resolve({ code: "no_view" });
   if (pageFailure) return Promise.resolve({ code: pageFailure });
@@ -73,7 +74,7 @@ export function collectSiteAnswer(
   if (!definition || reloading || navigationDisposition(definition, view.webContents.getURL()) !== "site") {
     return Promise.resolve({ code: "not_ready" });
   }
-  const command: CollectSiteCommand = { source: "AMS", cmd: "collect", deadline };
+  const command: CollectSiteCommand = { source: "AMS", cmd: "collect", deadline, historyToken };
   return commands.send(view.webContents, command, { timeoutResult: { code: "not_ready" } })
     .then((result): SiteCollectionResult => "ok" in result ? { code: "not_ready" } : result as SiteCollectionResult);
 }

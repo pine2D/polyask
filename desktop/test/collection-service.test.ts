@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CollectionService } from "../src/main/collection-service";
+import { collectRunAnswer, CollectionService } from "../src/main/collection-service";
+import { DesktopDatabase } from "../src/main/database";
+import { QuestionHistoryService, SEAL_QUIET_MS } from "../src/main/question-history-service";
 import { SITES } from "../src/main/sites";
 
 function deferred<T>(): {
@@ -12,6 +14,80 @@ function deferred<T>(): {
   const promise = new Promise<T>((accept) => { resolve = accept; });
   return { promise, resolve };
 }
+
+test("run collection binds live text to the attempt, then uses its sealed copy after navigation", async () => {
+  const db = DesktopDatabase.open(":memory:");
+  let now = 1_000;
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => "local", now: () => now });
+  const sites = ["claude", "kimi"] as const;
+  const reads: string[] = [];
+  const service = new CollectionService(SITES, async (site, _deadline, id) => id === null ? { text: "Manual" }
+    : collectRunAnswer(history, id, site, async token => { reads.push(token); return { text: "Live" }; }));
+  try {
+    const request = { runId: "one", sites, text: "Question", tier: null, images: [] };
+    service.beginRun("one", sites);
+    const question = history.begin(request)!;
+    const first = history.token("claude")!;
+    history.result("one", { site: "claude", ok: true, code: "tier_unconfirmed",
+      selection: { requested: "think", outcome: "unconfirmed" } }, first);
+    history.result("one", { site: "kimi", ok: false, code: "submit_unconfirmed" }, history.token("kimi"));
+    const results = await service.collect(sites, "one");
+    assert.equal(results[0].text, "Live");
+    assert.equal(results[0].observation?.selection.outcome, "unconfirmed");
+    assert.equal(results[1].text, null);
+    assert.deepEqual(reads, [first]);
+    history.complete("one", "claude");
+    const accept = () => history.accept("claude", { token: first, owned: true, text: "Final" }, history.readMark());
+    accept(); now += SEAL_QUIET_MS + 20; accept();
+    service.beginRun("one", ["kimi"]);
+    history.begin({ ...request, sites: ["kimi"] });
+    const second = history.token("kimi")!;
+    history.result("one", { site: "kimi", ok: true }, second);
+    const retried = await service.collect(sites, "one");
+    assert.equal(retried[0].text, "Final");
+    assert.equal(retried[0].observation?.attempt, 1);
+    assert.equal(retried[1].text, "Live");
+    assert.deepEqual(reads, [first, second]);
+    history.accept("kimi", { token: second, owned: true, text: "Prefix", truncated: true, ended: true });
+    const [partial] = await service.collect(["kimi"], "one");
+    assert.equal(partial.text, "Prefix");
+    assert.equal(partial.savedCapture, "partial");
+    assert.equal(partial.code, "answer_truncated");
+    history.delete(question.id);
+    assert.deepEqual((await service.collect(sites, "one")).map(a => a.text), [null, null]);
+    assert.deepEqual(reads, [first, second]);
+    assert.equal((await service.collect(["claude"], null))[0].text, "Manual");
+  } finally { db.close(); }
+});
+
+test("run collection retains the observed tier and rechecks saved text after a missing live read", async () => {
+  const db = DesktopDatabase.open(":memory:");
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => "local" });
+  try {
+    const question = history.begin({ runId: "one", sites: ["claude", "kimi"], text: "Q", tier: null, images: [] })!;
+    const token = history.token("claude")!;
+    history.result("one", { site: "claude", ok: true,
+      selection: { requested: "think", outcome: "mode_only", observed: "think" } }, token);
+    history.result("one", { site: "kimi", ok: true }, history.token("kimi"));
+    const read = async () => ({ text: "Owned", state: "fast" });
+    assert.equal((await collectRunAnswer(history, "one", "kimi", read)).state, "fast");
+    assert.equal((await collectRunAnswer(history, "one", "claude", read)).state, "think");
+    const saved = await collectRunAnswer(history, "one", "claude", async () => {
+      history.accept("claude", { token, owned: true, text: "Saved", generation: "generating" });
+      return { code: "no_view" };
+    });
+    assert.equal(saved.text, "Saved");
+    assert.equal(saved.savedCapture, "partial");
+    assert.equal(saved.state, "think");
+    const lost = await collectRunAnswer(history, "one", "claude", async () => { throw new Error("gone"); });
+    assert.equal(lost.text, "Saved");
+    const removed = await collectRunAnswer(history, "one", "claude", async () => {
+      history.delete(question.id);
+      return { text: "stale" };
+    });
+    assert.equal(removed.text, undefined);
+  } finally { db.close(); }
+});
 
 test("collection preserves product order and reports missing answers", async () => {
   const deadlines: number[] = [];

@@ -12,6 +12,13 @@ export interface QuestionArchiveRequest {
   readonly locale: QuestionArchiveLocale;
 }
 
+/** Only a recorded observation can supply the tier of a saved attempt. */
+export function archiveTier({ observation }: QuestionAnswerRecord) {
+  if (!observation) return {};
+  const { selection } = observation;
+  return { observation, ...('observed' in selection ? { state: selection.observed } : {}) };
+}
+
 export function projectQuestionArchiveInput(question: QuestionRecord, answers: readonly QuestionAnswerRecord[],
   sites: readonly SiteDefinition[], locale: QuestionArchiveLocale): ArchiveInput {
   const copy = getCopy(locale);
@@ -23,7 +30,8 @@ export function projectQuestionArchiveInput(question: QuestionRecord, answers: r
     const label = [site.label, formatCopy(copy.questionAttempt, { number: answer.attempt }),
       formatCopy(copy.questionCaptured, { time: new Date(answer.capturedAt ?? answer.createdAt).toLocaleString(locale) }),
       questionAnswerState(answer, copy)].join(' · ');
-    return [{ host: site.host, label, text: answer.answerMarkdown, ...(answer.observation ? { observation: answer.observation } : {}), ...(answer.truncated ? { code: 'answer_truncated' } : {}) }];
+    return [{ host: site.host, label, text: answer.answerMarkdown, ...archiveTier(answer),
+      ...(answer.truncated ? { code: 'answer_truncated' } : {}) }];
   });
   return { text: question.text, task: question.text, source: null, results };
 }

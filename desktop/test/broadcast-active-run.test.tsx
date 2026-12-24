@@ -8,9 +8,9 @@ import type { SiteKey } from '../src/shared/contracts';
 import { mountDom } from './ui/dom-harness';
 
 const noop = () => undefined;
-async function probe() {
+async function probe(announce: (cancelled: boolean) => void = noop) {
   let flow!: ReturnType<typeof useBroadcastFlow>;
-  function Probe() { flow = useBroadcastFlow(noop, noop, noop, noop); return <output>{flow.runId}</output>; }
+  function Probe() { flow = useBroadcastFlow(announce, noop, noop, noop); return <output>{flow.runId}</output>; }
   const h = await mountDom(<Probe />);
   return { ...h, current: () => flow };
 }
@@ -27,6 +27,28 @@ test('a dispatched run exposes its frozen identity and full scope before the sub
     await act(async () => h.current().cancel());
     assert.equal(h.current().runId, request.runId, 'cancelled dispatch still has an uncertain current identity');
     await act(async () => { finish([]); await sending; });
+  } finally { await h.close(); setShellApi(null); }
+});
+for (const cancelled of [true, false]) test(`rejected preparation releases pending progress, cancelled=${cancelled}`, async () => {
+  let reject!: (error: Error) => void;
+  setShellApi({ broadcast: () => new Promise((_, fail) => { reject = fail; }), cancel: noop } as any);
+  const announcements: boolean[] = [];
+  const h = await probe(value => announcements.push(value));
+  try {
+    let sending!: Promise<unknown>;
+    let cleared = false;
+    await act(async () => { sending = h.current().send({ text: 'Keep', tier: null, sites: ['kimi'], images: [] },
+      () => { cleared = true; }); });
+    if (cancelled) await act(async () => h.current().cancel());
+    await act(async () => {
+      reject(new Error("Error invoking remote method 'polyask:broadcast': Error: " + (cancelled ? 'cancelled' : 'operation_busy')));
+      await sending;
+    });
+    assert.equal(h.current().runState, 'idle');
+    assert.equal(h.current().runId, null);
+    assert.deepEqual(h.current().activeSites, []);
+    assert.deepEqual(announcements, [cancelled]);
+    assert.equal(cleared, false);
   } finally { await h.close(); setShellApi(null); }
 });
 test('explicit invalidation drops run identity and a late reply cannot restore it', async () => {

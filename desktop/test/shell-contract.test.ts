@@ -293,7 +293,7 @@ test("answer collection uses the trusted shell and the existing read-only adapte
   assert.match(ipc, /polyask:collect/);
   assert.match(ipc, /trustedShell\(event\)/);
   assert.match(preload, /collectAnswers/);
-  assert.match(sitePreload, /collectAnswer/);
+  assert.match(sitePreload, /cmd: "collectAnswer", historyToken: command\.historyToken/);
 });
 
 test("answer generation monitoring is run-scoped and never changes navigation", () => {
@@ -389,7 +389,7 @@ test("commands refuse to reach a crashed or failed page instead of guessing", ()
     operations.indexOf("switchTier(site: SiteKey")
   );
   assert.match(manager, /this\.operations\.sendCommand\(site, command, signal\)/);
-  assert.match(manager, /this\.operations\.collect\(site, deadline\)/);
+  assert.match(manager, /this\.operations\.collect\(site, deadline, historyToken\)/);
   assert.match(send, /sendSiteCommand\(\s*site,\s*this\.deps\.getView\(site\),\s*this\.deps\.statuses\.pageFailureCode\(site\)/);
   assert.match(sendHelper, /if \(pageFailure\) return Promise\.resolve\(\{ ok: false, code: pageFailure \}\)/);
   assert.match(collect, /collectSiteAnswer\(\s*site,\s*this\.deps\.getView\(site\),\s*this\.deps\.statuses\.pageFailureCode\(site\)/);

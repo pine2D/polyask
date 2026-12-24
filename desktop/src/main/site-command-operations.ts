@@ -50,14 +50,15 @@ export class SiteCommandOperations {
     return confirmSiteSubmitted(this.deps.getView(site), this.channel, command, signal);
   }
 
-  collect(site: SiteKey, deadline: number): Promise<SiteCollectionResult> {
+  collect(site: SiteKey, deadline: number, historyToken?: string): Promise<SiteCollectionResult> {
     return collectSiteAnswer(
       site,
       this.deps.getView(site),
       this.deps.statuses.pageFailureCode(site),
       this.deps.isReloading(site),
       this.channel,
-      deadline
+      deadline,
+      historyToken
     );
   }
 

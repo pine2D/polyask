@@ -122,6 +122,17 @@ export class QuestionHistoryService {
     return record;
   }
   token(site: SiteKey): string | undefined { const e = this.active.get(site); return e?.lifecycle === this.repository.lifecycle ? e.token : undefined; }
+  collectionSource(runId: string, site: SiteKey) {
+    const entry = this.active.get(site);
+    const active = entry?.runId === runId && entry.lifecycle === this.repository.lifecycle ? entry : null;
+    const id = active?.answerId ?? this.progress.read(runId)?.answers.find(a => a.site === site)?.id;
+    if (!id || this.lastRun?.runId !== runId || this.lastRun.lifecycle !== this.repository.lifecycle) return null;
+    const question = this.repository.get(this.lastRun.id);
+    if (!question || "deletedAt" in question) return null;
+    const answer = this.repository.getAnswer(id);
+    if (!answer || "deletedAt" in answer || answer.questionId !== this.lastRun.id || answer.submission !== "submitted") return null;
+    return { answer, token: active?.token };
+  }
   releasable(site: SiteKey): boolean { return this.releasableSites.get(site) === this.repository.lifecycle; }
   clearReleaseEvidence(sites: readonly SiteKey[]): void { for (const site of sites) this.releasableSites.delete(site); }
   setFavorite(id: string, favorite: boolean): QuestionRecord {

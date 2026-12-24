@@ -38,6 +38,7 @@ test('production root gates toolbar and commands on unfinished actions and site 
   let sentRun = '';
   let siteFocus = 0;
   let newSessions = 0, broadcasts = 0, removedDrafts = 0, tierChanges = 0, collections = 0;
+  let cancelPreparation = false;
   const status = { state: 'idle', connected: false, pending: 0, errorCount: 0, readOnly: false,
     oauthConfigured: false, secureTokenStorage: true };
   const runtime = { version: 'audit', distribution: 'installed' };
@@ -64,7 +65,9 @@ test('production root gates toolbar and commands on unfinished actions and site 
     syncDiagnostics: async () => createSyncDiagnosticSnapshot(status, runtime),
     newSession: async () => { newSessions++; return [{ site: 'claude', ok: true }]; },
     broadcast: async (request: { runId: string; sites: string[] }) => {
-      broadcasts++; sentRun = request.runId; return request.sites.map(site => ({ site, ok: true }));
+      if (cancelPreparation) throw new Error('cancelled');
+      broadcasts++; sentRun = request.runId;
+      return request.sites.map(site => site === 'chatgpt' ? { site, ok: false, code: 'inject_failed' } : { site, ok: true });
     },
     applyTier: async (tier: string | null) => {
       tierChanges++;
@@ -221,8 +224,12 @@ test('production root gates toolbar and commands on unfinished actions and site 
         await click('.compare-trigger');
         assert.deepEqual(capturedSites, [], 'the toolbar must ignore a single completed participant');
       }
+      cancelPreparation = true;
+      await click('.send');
+      cancelPreparation = false;
       await emit('collect-answers');
-      assert.deepEqual(capturedSites, [['claude']], 'manual collection still accepts a single participant');
+      assert.deepEqual(capturedSites, [['claude']], 'cancelled preparation still allows manual collection');
+      assert.equal(capturedRuns.at(-1), null);
       await scope(opened, opened);
       await act(async () => publishStatus({ site: 'kimi', phase: 'generating' }));
       assert.equal(disabled(), 'true');
@@ -263,6 +270,23 @@ test('production root gates toolbar and commands on unfinished actions and site 
         assert.equal(archivePrompts.at(-1), 'Synthetic active question');
         await emit('open-sites');
       }
+      await emit('collect-answers');
+      assert.deepEqual(capturedSites.at(-1), opened, 'newly participating sites cannot donate an old answer');
+      assert.equal(archivePrompts.at(-1), 'Synthetic active question');
+      await click('.send');
+      await emit('collect-answers');
+      assert.deepEqual(capturedSites.at(-1), opened, 'skip the failed site even when it was targeted');
+      assert.equal(archivePrompts.at(-1), 'Next draft');
+      await scope(three, ['chatgpt']);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(composer, 'All failed');
+        composer.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      await click('.send');
+      const before = capturedSites.length;
+      await emit('collect-answers');
+      assert.equal(capturedSites.length, before, 'all failed must not fall back to unverified live pages');
+      assert.equal(archivePrompts.at(-1), 'Next draft');
     });
   } finally {
     await act(async () => root?.unmount());

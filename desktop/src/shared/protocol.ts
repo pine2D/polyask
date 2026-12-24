@@ -62,6 +62,7 @@ export interface SubmitSiteCommand {
 }
 
 export interface CollectSiteCommand {
+  readonly historyToken?: string;
   readonly source: "AMS";
   readonly cmd: "collect";
   readonly deadline: number;
@@ -157,6 +158,8 @@ export interface SiteGenerationResponse {
 }
 
 export interface CollectedAnswer {
+  readonly observation?: import("./question-observation").AttemptObservation;
+  readonly savedCapture?: import("./question-history").CaptureState;
   readonly site: SiteKey;
   readonly host: string;
   readonly label: string;

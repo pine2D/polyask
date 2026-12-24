@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import type { SiteKey } from "../shared/contracts";
+import { ipcErrorCode } from "../shared/ipc-error";
 import type { BroadcastPayload, BroadcastRequest, SiteStatus } from "../shared/protocol";
 import {
   cancelledRunSites,
@@ -20,7 +21,7 @@ import type { RunState } from "./command-bar";
 import { shell } from "./shell-api";
 
 export function useBroadcastFlow(
-  announce: () => void,
+  announce: (cancelled: boolean) => void,
   remember: (run: BroadcastRun) => void,
   forget: () => void,
   report: (run: BroadcastRun) => void
@@ -58,7 +59,6 @@ export function useBroadcastFlow(
 
   const send = async (payload: BroadcastPayload, onSubmitted?: () => void): Promise<BroadcastRun | null> => {
     return runWithBroadcastLock(state, true, async (operation) => {
-      forget();
       syncState();
       try {
         const request: BroadcastRequest = {
@@ -70,6 +70,7 @@ export function useBroadcastFlow(
         };
         pendingSubmission.current = onSubmitted ? { runId: request.runId, accept: onSubmitted } : null;
         setActiveRequest(request);
+        // 准备被拒时不制造空轮次。只有实际回执才能替换采集上下文，旧轮次仍须通过主进程校验。
         if (!state.commit(operation, completeRun(request, await shell.broadcast(request)))) return null;
         const completed = state.run!;
         setRun(completed);
@@ -77,8 +78,14 @@ export function useBroadcastFlow(
         report(completed);
         acceptSubmitted(completed);
         return completed;
-      } catch {
-        if (state.isCurrent(operation)) announce();
+      } catch (error) {
+        if (state.isCurrent(operation)) {
+          if (!state.run) {
+            pendingSubmission.current = null;
+            setActiveRequest(null);
+          }
+          announce(ipcErrorCode(error) === "cancelled");
+        }
         return null;
       }
     }, () => setRunState(state.runState));
@@ -100,8 +107,8 @@ export function useBroadcastFlow(
         report(merged);
         acceptSubmitted(merged);
         return merged;
-      } catch {
-        if (state.isCurrent(operation)) announce();
+      } catch (error) {
+        if (state.isCurrent(operation)) announce(ipcErrorCode(error) === "cancelled");
         return null;
       }
     }, () => setRunState(state.runState));

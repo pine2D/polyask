@@ -49,12 +49,23 @@ test("history begin/snapshot runs against jsdom MutationObserver on a replayed c
     for (const node of pending) node.remove();
     run.S.history.begin("tok-1", fixture.meta.expect.userText, Date.now() + 44_000);
     assert.equal(run.S.history.snapshot("tok-1").owned, false, "新轮次插入前不得归属旧回答");
+    const capture = (historyToken) => run.send({ source: "AMS", cmd: "collectAnswer", historyToken });
+    assert.equal((await capture("tok-1")).text, null, "不得从上一轮取正文");
     for (const node of pending) list.append(node);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const snapshot = run.S.history.snapshot("tok-1");
     assert.equal(snapshot.owned, true);
     assert.match(snapshot.text, /^lorem ipsum dolor sit amet\n\n- lorem ipsum/);
     assert.equal(snapshot.url, `https://${fixture.meta.host}${fixture.meta.path}`);
+    run.S.getState = () => "fast";
+    assert.equal((await capture("tok-1")).text, snapshot.text);
+    assert.equal((await capture("tok-1")).state, "fast");
+    assert.equal((await capture("stale")).text, null, "迟到请求不能读取另一轮");
+    run.S.history.snapshot = () => ({ token: "other", owned: true, text: "Other" });
+    assert.equal((await capture("tok-1")).text, null, "回包必须属于指定尝试");
+    run.S.history.snapshot = () => ({ token: "tok-1", owned: false, text: "Other" });
+    assert.equal((await capture("tok-1")).text, null);
+    assert.equal((await capture(undefined)).text, snapshot.text, "未群发时仍可直接采集当前网页");
   } finally { run.close(); }
 });
 

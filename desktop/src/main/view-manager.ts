@@ -350,8 +350,8 @@ export class ViewManager {
     return this.operations.confirmSubmitted(site, command, signal);
   }
 
-  collect(site: SiteKey, deadline: number): Promise<SiteCollectionResult> {
-    return this.operations.collect(site, deadline);
+  collect(site: SiteKey, deadline: number, historyToken?: string): Promise<SiteCollectionResult> {
+    return this.operations.collect(site, deadline, historyToken);
   }
 
   readonly switchTier = (site: SiteKey, tier: "think" | "fast", deadline: number, preset?: TierPreset): Promise<SiteResult> =>

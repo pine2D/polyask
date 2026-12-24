@@ -1,10 +1,36 @@
 import type { SiteDefinition, SiteKey } from "../shared/contracts";
 import type { CollectedAnswer, SiteCollectionResult } from "../shared/protocol";
+import { archiveTier } from "../shared/question-archive";
+import type { QuestionHistoryService } from "./question-history-service";
 
 export type CollectDispatch = (
   site: SiteKey,
-  deadline: number
-) => Promise<SiteCollectionResult>;
+  deadline: number,
+  runId: string | null
+) => Promise<SiteCollectionResult & Pick<CollectedAnswer, "observation" | "savedCapture">>;
+
+/** 群发只采本轮本次尝试。完整副本封存后，即使网页已经换到另一段对话也不取页面末条。 */
+export async function collectRunAnswer(
+  history: QuestionHistoryService, runId: string, site: SiteKey,
+  read: (token: string) => Promise<SiteCollectionResult>
+): ReturnType<CollectDispatch> {
+  const source = history.collectionSource(runId, site);
+  if (!source) return { code: "no_answer" };
+  let answer = source.answer;
+  let live: SiteCollectionResult | undefined;
+  if (source.token) {
+    try { live = await read(source.token); } catch { live = { code: "not_ready" }; }
+    // 等待网页时可能有更新的正文，也可能已删除、重试或重置。
+    const latest = history.collectionSource(runId, site);
+    if (!latest || latest.answer.id !== answer.id) return { code: "no_answer" };
+    answer = latest.answer;
+    if (live.text?.trim()) return { text: live.text, code: live.code, ...archiveTier(answer),
+      ...(!answer.observation && live.state ? { state: live.state } : {}) };
+  }
+  if (!answer.answerMarkdown) return { code: live?.code || "no_answer" };
+  return { text: answer.answerMarkdown, ...archiveTier(answer), savedCapture: answer.capture,
+    ...(answer.truncated ? { code: "answer_truncated" } : {}) };
+}
 
 interface ActiveCollectionRun {
   readonly runId: string;
@@ -54,13 +80,15 @@ export class CollectionService {
     const deadline = this.now() + 8_000;
     const answers = await Promise.all(this.definitions.filter((site) => selected.has(site.key)).map(async (site) => {
       try {
-        const result = await this.dispatch(site.key, deadline);
+        const result = await this.dispatch(site.key, deadline, runId);
         const text = typeof result.text === "string" && result.text.trim() ? result.text : null;
         return {
           site: site.key,
           host: site.host,
           label: site.label,
           text,
+          ...(text && result.observation ? { observation: result.observation } : {}),
+          ...(text && result.savedCapture ? { savedCapture: result.savedCapture } : {}),
           ...(result.state ? { state: result.state } : {}),
           ...(!text ? { code: result.code || "no_answer" } : result.code ? { code: result.code } : {})
         } satisfies CollectedAnswer;

@@ -94,7 +94,3 @@ export function retryRequest(
   const sites = run.request.sites.filter(site => (!choices || choices.has(site)) && allowed.has(site));
   return sites.length ? { ...run.request, sites } : null;
 }
-
-export function runCoversSites(run: BroadcastRun, sites: readonly SiteKey[]): boolean {
-  return sites.length > 0 && sites.every((site) => run.request.sites.includes(site));
-}

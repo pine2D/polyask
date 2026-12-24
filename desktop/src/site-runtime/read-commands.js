@@ -37,7 +37,14 @@
   }
 
   // 只读快照：adapter.answer 返回最后一条回答的根节点，通用序列化为 Markdown。
-  function collectAnswer(respond) {
+  function collectAnswer(respond, historyToken) {
+    if (historyToken !== undefined) {
+      let snapshot;
+      try { snapshot = S.history?.snapshot(historyToken); } catch (_) {}
+      const owned = snapshot?.owned === true && snapshot.token === historyToken;
+      respond(owned ? { text: snapshot.text || null, state: S.getState() } : { text: null });
+      return;
+    }
     let text = null;
     try {
       const a = S.pickAdapter();
@@ -49,7 +56,7 @@
 
   S.readCommand = function (msg, respond) {
     if (msg.cmd === "wasSubmitted") return wasSubmitted(msg, respond);
-    if (msg.cmd === "collectAnswer") collectAnswer(respond);
+    if (msg.cmd === "collectAnswer") collectAnswer(respond, msg.historyToken);
     if (msg.cmd === "diagnose") respond({ checks: S.diagnose(), host: location.hostname });
     return false;
   };

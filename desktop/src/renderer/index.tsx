@@ -147,7 +147,7 @@ function App(): React.JSX.Element {
   const { synthesis, archiveCapture, archiveNavigation, libraryBlocking } = archiveFlow;
   const auxiliaryBusy = auxiliaryWorkBusy || synthesis.runState !== "idle";
   const broadcast = useBroadcastFlow(
-    () => setAnnouncement(copy.failed),
+    cancelled => setAnnouncement(cancelled ? copy.cancelledStatus : copy.failed),
     archiveCapture.remember,
     archiveCapture.invalidate,
     (run) => setAnnouncement(broadcastFeedback(copy, run))
@@ -297,7 +297,7 @@ function App(): React.JSX.Element {
   const { collectAndCopy, collectSynthesis, collectAndCompare: captureComparison } = archiveFlow.createCollectionActions(runAuxiliary, setAnnouncement);
   const operationBusy = runState !== "idle" || auxiliaryBusy || participation.pending;
   const completedParticipants = participation.participating.filter(site => statuses[site]?.phase === "complete"
-    && (!broadcast.runId || siteStatusRunId(statuses[site]) === broadcast.runId));
+    && (siteStatusRunId(statuses[site]) ?? null) === broadcast.runId);
   const collectAndCompare = !operationBusy && completedParticipants.length >= 2
     ? () => captureComparison(completedParticipants) : undefined;
   const startNewSession = async (): Promise<void> => {

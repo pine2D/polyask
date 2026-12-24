@@ -161,7 +161,7 @@ function dispatch(command: SiteCommand): Promise<SiteCommandResponse> {
     );
     try {
       const message = command.cmd === "collect"
-        ? { source: "AMS", cmd: "collectAnswer" }
+        ? { source: "AMS", cmd: "collectAnswer", historyToken: command.historyToken }
         : command.cmd === "diagnose" ? { source: "AMS", cmd: "diagnose" } : command;
       const claimed = handler(message, finish) === true;
       if (!claimed && !settled) finish(probing ? unsupported : { ok: false, code: "invalid_response" });

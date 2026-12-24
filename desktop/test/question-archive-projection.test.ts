@@ -21,6 +21,14 @@ for (const locale of ['en', 'zh-CN', 'zh-TW'] as const) {
   });
 }
 
+test('snapshot projects only the actual mode recorded at submission', () => {
+  const question = questionFixture(), answer = questionAnswerFixture();
+  const observation = { questionId: question.id, site: answer.site, attempt: answer.attempt, observedAt: 1,
+    selection: { requested: 'fast', observed: 'fast', outcome: 'mode_only' } as const };
+  const result = projectQuestionArchiveInput(question, [{ ...answer, schema: 6, observation }], SITES, 'en').results[0];
+  assert.equal(result.state, 'fast');
+});
+
 test('snapshot preserves all stopped/partial states and true truncation without inventing a verified tier', () => {
   const copy = getCopy('en');
   for (const capture of ['partial', 'interrupted', 'waiting', 'unavailable', 'complete'] as const) {

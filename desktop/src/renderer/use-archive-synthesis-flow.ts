@@ -43,7 +43,7 @@ export function useArchiveSynthesisFlow(options: UseArchiveSynthesisFlowOptions)
   }, [commandActions]);
   const archiveNavigation = useArchiveNavigation();
   const synthesis = useSynthesisFlow(actionLock);
-  const archiveCapture = useArchiveCapture({ sites, participatingSites, prompt });
+  const archiveCapture = useArchiveCapture({ copy, sites, participatingSites, prompt });
   const synthesisRecovery = useSynthesisRecovery(
     copy,
     synthesis,

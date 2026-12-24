@@ -5,7 +5,7 @@ import type { WorkspaceService } from './workspace-service';
 import { TEXT_BROADCAST_BUDGET_MS, type BroadcastCoordinator } from './broadcast';
 import type { ProxyServices } from './proxy-services';
 import { createLocalDataServices } from './local-data-services';
-import { CollectionService } from './collection-service';
+import { collectRunAnswer, CollectionService } from './collection-service';
 import { DataAdminService } from './data-admin-service';
 import { PreferencesRepository } from './preferences-repository';
 import { DraftRepository } from './draft-repository';
@@ -27,7 +27,9 @@ export async function createWindowDataServices(options: {
 }) {
   const { database, manager, workspace, coordinator, synthesisCoordinator, publish } = options;
   const local = createLocalDataServices(database, { userDataPath: options.userDataPath });
-  const collection = new CollectionService(SITES, (site, deadline) => manager.collect(site, deadline));
+  const collection = new CollectionService(SITES, (site, deadline, runId) => runId === null
+    ? manager.collect(site, deadline)
+    : collectRunAnswer(local.questions, runId, site, token => manager.collect(site, deadline, token)));
   // proxy 回调只置脏标记（spec §3.4）：只有同步拉取、备份恢复、本机重置的 refresh 触发，proxy-runtime 从 store 重读最新输入。
   const preferences = new PreferenceRuntime(new PreferencesRepository(database.state, database.meta),
     new DraftRepository(database.state, database.meta), manager,

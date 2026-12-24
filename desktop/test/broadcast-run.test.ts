@@ -6,8 +6,7 @@ import {
   completeRun,
   failedRunSites,
   mergeRunResults,
-  retryRequest,
-  runCoversSites
+  retryRequest
 } from "../src/renderer/broadcast-run";
 import {
   BroadcastFlowState,
@@ -89,9 +88,7 @@ test("a five-site retry merges results without changing the original scope", () 
   ]);
 
   assert.deepEqual(retryRequest(run)?.sites, ["chatgpt", "kimi"]);
-  assert.equal(runCoversSites(run, ["claude", "kimi"]), true);
-  assert.equal(runCoversSites(run, ["claude", "doubao"]), false);
-  assert.equal(runCoversSites(run, []), false);
+  assert.deepEqual([...run.results.keys()], request.sites);
 
   const merged = mergeRunResults(run, [
     { site: "chatgpt", ok: true },
