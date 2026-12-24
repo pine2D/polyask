@@ -146,6 +146,7 @@ export interface SiteCollectionResult {
   readonly text?: string;
   readonly state?: string;
   readonly code?: string;
+  readonly savedCapture?: CollectedAnswer["savedCapture"];
 }
 
 export interface SiteDiagnosticResponse {

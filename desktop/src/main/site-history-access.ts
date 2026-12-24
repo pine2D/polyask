@@ -73,10 +73,11 @@ export class SiteHistoryAccess {
     // 失败由 did-fail-load / 提交上限收口；loadURL 的拒绝只是同一结局的另一份通知，不吞掉就是未处理拒绝。
     contents.loadURL(url).catch(() => undefined);
   }
-  async snapshot(site: SiteKey, token: string, deadline: number) {
+  async snapshot(site: SiteKey, token: string, deadline: number, previewDocument = false) {
     const contents = this.view(site)?.webContents;
     if (!contents || contents.isDestroyed()) return { token, owned: false, ended: true };
-    const response = await this.commands.send(contents, { source: "AMS", cmd: "historySnapshot", token, deadline },
+    const response = await this.commands.send(contents, { source: "AMS", cmd: "historySnapshot", token, deadline,
+      ...(previewDocument ? { previewDocument: true } : {}) },
       { timeoutResult: { token, owned: false } });
     if (this.view(site)?.webContents !== contents || contents.isDestroyed()) return { token, owned: false, ended: true };
     const result = normalizeHistorySnapshot(response, token);

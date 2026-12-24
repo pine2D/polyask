@@ -34,6 +34,7 @@ export interface HistorySnapshotCommand {
   readonly cmd: "historySnapshot";
   readonly token: string;
   readonly deadline: number;
+  readonly previewDocument?: boolean;
 }
 export function normalizeHistorySnapshot(value: unknown, token: string): HistorySnapshot {
   const empty: HistorySnapshot = { token, owned: false };

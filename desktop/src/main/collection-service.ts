@@ -7,7 +7,7 @@ export type CollectDispatch = (
   site: SiteKey,
   deadline: number,
   runId: string | null
-) => Promise<SiteCollectionResult & Pick<CollectedAnswer, "observation" | "savedCapture">>;
+) => Promise<SiteCollectionResult & Pick<CollectedAnswer, "observation">>;
 
 /** 群发只采本轮本次尝试。完整副本封存后，即使网页已经换到另一段对话也不取页面末条。 */
 export async function collectRunAnswer(

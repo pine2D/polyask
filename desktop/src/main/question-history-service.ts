@@ -131,6 +131,11 @@ export class QuestionHistoryService {
     return record;
   }
   token(site: SiteKey): string | undefined { const e = this.active.get(site); return e?.lifecycle === this.repository.lifecycle ? e.token : undefined; }
+  canPreviewDocument(site: SiteKey, token: string): boolean {
+    const e = this.active.get(site);
+    return site === "kimi" && !!e && e.token === token && e.lifecycle === this.repository.lifecycle
+      && e.ready && !e.held && e.confirmedAt !== null && this.now() < e.deadline;
+  }
   collectionSource(runId: string, site: SiteKey) {
     if (this.lastRun?.runId !== runId || this.lastRun.lifecycle !== this.repository.lifecycle) return null;
     const id = this.lastRun.answerIds.get(site);
@@ -240,13 +245,18 @@ export class QuestionHistoryService {
         return !!v.ended || now >= e.deadline;
       }
       if (v.locate && !e.located) { e.located = true; try { this.options.onLocate?.(site, v.locate); } catch { /* Diagnostics only. */ } }
-      const body = v.text?.trim() ? v.text : null;
+      // 预览被收起或重绘时，仍有聊天说明。不能拿它覆盖上次已读到的「说明 + 文档」。
+      const pendingDocument = v.captureCode === "answer_pending" && !!v.text;
+      const captionOnly = pendingDocument && current.answerMarkdown?.startsWith(v.text + "\n\n");
+      const body = !captionOnly && v.text?.trim() ? v.text : null;
       const truncated = body ? !!v.truncated : current.truncated;
       // 确认后又见生成中 = 证据被推翻，不再据此封存。已结束（冻结）的快照不知道冻结时刻，不算「确认之后」的正文。
       if (v.generation === "generating") this.revoke(site, e);
       // 没带读序号的快照来历不明，按确认前在途处理（fail-closed）。
       const fresh = e.confirmedAt !== null && mark !== undefined && mark.seq > e.confirmedAt;
-      const settled = fresh && !v.ended && v.generation !== "generating" && !!body && !truncated;
+      // 文件型回答的说明文字可以先保存，文档未就绪时不能仅凭两份相同说明封存。
+      const partial = v.generation === "generating" || truncated || pendingDocument;
+      const settled = fresh && !v.ended && !partial && !!body;
       let complete = false;
       const candidate = e.candidate;
       if (settled && candidate && candidate.text === v.text) complete = mark!.at - candidate.at >= SEAL_QUIET_MS;
@@ -254,7 +264,7 @@ export class QuestionHistoryService {
       else if (fresh) e.candidate = null;
       const sealed = complete || !!v.ended || now >= e.deadline;
       const text = body ?? current.answerMarkdown;
-      const capture = complete ? "complete" : text ? (v.generation === "generating" || truncated ? "partial" : "unknown") : sealed ? "unavailable" : "waiting";
+      const capture = complete ? "complete" : text ? (partial ? "partial" : "unknown") : sealed ? "unavailable" : "waiting";
       const conversationUrl = v.url ? this.options.safeUrl?.(site, v.url) ?? null : current.conversationUrl;
       // 迟到确认只升不降：与页内 history.submitted() 同一判据——本次 token 归属成功且不是原文锚点（锚点按本次原文找节点，循环论证）。
       // 已结束（冻结）快照、观察期已过都不升。这里只改记录，绝不触发任何发送或重发。

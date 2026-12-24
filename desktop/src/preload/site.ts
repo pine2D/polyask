@@ -49,6 +49,7 @@ require("../site-runtime/adapters-cn.js");
 require("../site-runtime/deepseek-presets.js");
 require("../site-runtime/doubao-presets.js");
 require("../site-runtime/adapters-cn2.js");
+require("../site-runtime/kimi-document.js");
 require("../site-runtime/kimi-presets.js");
 require("../site-runtime/chatglm-presets.js");
 require("../site-runtime/adapters-yuanbao.js");
@@ -95,6 +96,7 @@ function normalizeCollection(value: unknown): SiteCollectionResult {
   const bounded = raw ? boundText(raw) : null;
   return {
     ...(bounded ? { text: bounded.value } : {}),
+    ...(bounded && candidate.savedCapture === "partial" ? { savedCapture: "partial" } : {}),
     ...(state ? { state } : {}),
     ...(!bounded ? { code: code || "no_answer" } : bounded.truncated ? { code: "answer_truncated" } : code ? { code } : {})
   };
@@ -124,8 +126,14 @@ function readGeneration(): SiteGenerationResponse {
 
 function dispatch(command: SiteCommand): Promise<SiteCommandResponse> {
   if (command.cmd === "historySnapshot") {
-    const runtime = (globalThis as typeof globalThis & { __AMS?: { history?: { snapshot: (token: string) => unknown } } }).__AMS;
-    try { return Promise.resolve(normalizeHistorySnapshot(runtime?.history?.snapshot(command.token), command.token)); }
+    const history = (globalThis as typeof globalThis & { __AMS?: { history?: {
+      snapshot(token: string): unknown; captureDocument(token: string, deadline: number): unknown;
+    } } }).__AMS?.history;
+    try {
+      const result = command.previewDocument === true ? history?.captureDocument(command.token, command.deadline)
+        : history?.snapshot(command.token);
+      return Promise.resolve(normalizeHistorySnapshot(result, command.token));
+    }
     catch { return Promise.resolve({ token: command.token, owned: false }); }
   }
   if (command.cmd === "generation") return Promise.resolve(readGeneration());

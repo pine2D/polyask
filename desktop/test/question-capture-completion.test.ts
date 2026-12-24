@@ -11,6 +11,46 @@ import { normalizeHistorySnapshot, type HistorySnapshot } from "../src/shared/qu
 import { isStoredQuestionAnswer, QUESTION_ANSWER_LIMIT } from "../src/shared/question-history";
 
 const request = (runId: string, text = "Question") => ({ runId, sites: ["claude"] as SiteKey[], text, tier: null, images: [] });
+
+test("Kimi DOCX captions stay partial until the document has been read twice after completion", () => {
+  const db = DesktopDatabase.open(":memory:");
+  let now = 1000;
+  const history = new QuestionHistoryService(db.questions, { deviceId: () => "local", now: () => ++now });
+  try {
+    const q = history.begin({ ...request("run"), sites: ["kimi"] })!;
+    const token = history.token("kimi")!;
+    history.result("run", { site: "kimi", ok: true }, token);
+    const copy = () => db.questions.answers(q.id)[0];
+    const poll = (pending: boolean) => {
+      history.accept("kimi", normalizeHistorySnapshot({ token, owned: true, locate: "selector",
+        text: pending ? "Caption" : "Caption\n\nBody", captureCode: pending ? "answer_pending" : null }, token),
+      history.readMark());
+      now += SEAL_QUIET_MS;
+    };
+    assert.equal(history.canPreviewDocument("kimi", token), false);
+    assert.equal(history.complete("run", "kimi"), true);
+    assert.equal(history.canPreviewDocument("kimi", "previous-attempt"), false);
+    assert.equal(history.canPreviewDocument("kimi", token), true);
+    poll(true); poll(true);
+    assert.equal(copy().capture, "partial");
+    assert.equal(copy().sealedAt, null);
+    assert.equal(copy().truncated, false);
+    poll(false);
+    assert.equal(copy().sealedAt, null);
+    const firstRead = copy().capturedAt;
+    poll(true); poll(true);
+    assert.equal(copy().answerMarkdown, "Caption\n\nBody");
+    assert.equal(copy().capturedAt, firstRead);
+    assert.equal(copy().capture, "partial");
+    poll(false);
+    assert.equal(copy().sealedAt, null);
+    poll(false);
+    assert.equal(copy().capture, "complete");
+    assert.equal(copy().answerMarkdown, "Caption\n\nBody");
+    assert.equal(history.canPreviewDocument("kimi", token), false);
+  } finally { db.close(); }
+});
+
 function fixture(runId = "run-a") {
   const db = DesktopDatabase.open(":memory:");
   let now = 1000;

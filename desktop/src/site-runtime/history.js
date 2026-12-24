@@ -19,6 +19,8 @@
     e.captureCode = code; e.ended = true; e.observer?.disconnect(); if (e.timer) clearTimeout(e.timer); if (e.soft) clearTimeout(e.soft); e.inserted = new WeakSet();
     for (const [target, name, handler] of e.listeners || []) target.removeEventListener?.(name, handler, true);
     e.listeners = [];
+    e.preview?.release(code !== "interaction");
+    e.preview = null;
     // 结束后快照只读 finalSnapshot 与标量状态；不再把已脱离页面的整轮 DOM 留到下次提问。
     e.observer = e.timer = e.soft = null;
     e.baseline = e.user = e.answer = e.answerRoot = e.onceRoot = null;
@@ -71,7 +73,9 @@
     if (e.ended) return;
     if (!e.user) { stop(e); return; }
     const snapshot = read(e, a, true);
-    if (snapshot.owned && snapshot.text) e.finalSnapshot = { ...snapshot, ended: true };
+    if (snapshot.owned && snapshot.text) e.finalSnapshot = {
+      ...snapshot, ended: true, ...(e.captureCode === "answer_pending" ? { captureCode: e.captureCode } : {})
+    };
     stop(e, "interaction");
   }
   function watchInteraction(e, a) {
@@ -178,7 +182,7 @@
     if (!turn.userKey) { e.captureCode = "turn_unconfirmed"; return false; }
     return true;
   }
-  function read(e, a, force) {
+  function read(e, a, force, previewDeadline) {
     const empty = { token: e.token, owned: false };
     // 读正文的这次定位不用锚点缓存（ctx.fresh）：缓存只证明节点还在，不复核同文是否仍唯一。
     let turn;
@@ -201,8 +205,13 @@
     // Missing stop controls are not positive completion evidence. Keep the copy's
     // completion unknown; user actions and route/turn identity end ownership explicitly.
     const generation = a.generation?.() === "generating" ? "generating" : null;
-    const text = typeof turn.answer === "string" ? turn.answer : S.toMarkdown(turn.answer);
+    const file = S.kimiDocument?.read(turn.answer, e.preview);
+    const text = file?.text ?? (typeof turn.answer === "string" ? turn.answer : S.toMarkdown(turn.answer));
+    if (file && !file.body) e.captureCode = "answer_pending";
     if (text?.trim()) { e.answer = turn.answer; e.answerRoot = turn.answerRoot || turn.answer; e.answerKey = turn.answerKey || e.answerKey || null; }
+    if (file && turn.locate === "selector" && !generation && Date.now() < previewDeadline) {
+      S.kimiDocument.prepare(e, file);
+    }
     return { token: e.token, owned: true, text: text || null, url: location.href, generation, locate: turn.locate };
   }
   S.history = {
@@ -269,14 +278,16 @@
         }
       } catch (_) { if (entry) stop(entry); entry = null; }
     },
-    snapshot(token) {
-      if (!entry || entry.token !== token) return { token, owned: false, ended: true };
-      const slow = entry.slow ? { slowObserver: entry.slow } : {};
-      if (entry.ended) return { ...(entry.finalSnapshot || { token, owned: false, ended: true }), captureCode: entry.captureCode, ...slow };
-      try {
-        const value = read(entry, adapter());
-        return { ...value, captureCode: entry.captureCode || (!value.owned ? "turn_unconfirmed" : !value.text ? "answer_pending" : value.generation !== "generating" ? "completion_unconfirmed" : null), ...slow };
-      } catch (_) { return { token, owned: false, captureCode: "runtime_error", ...slow }; }
-    }
+    snapshot(token) { return snapshot(token); },
+    captureDocument(token, deadline) { return snapshot(token, deadline); }
   };
+  function snapshot(token, previewDeadline) {
+    if (!entry || entry.token !== token) return { token, owned: false, ended: true };
+    const slow = entry.slow ? { slowObserver: entry.slow } : {};
+    if (entry.ended) return { captureCode: entry.captureCode, ...(entry.finalSnapshot || { token, owned: false, ended: true }), ...slow };
+    try {
+      const value = read(entry, adapter(), false, previewDeadline);
+      return { ...value, captureCode: entry.captureCode || (!value.owned ? "turn_unconfirmed" : !value.text ? "answer_pending" : value.generation !== "generating" ? "completion_unconfirmed" : null), ...slow };
+    } catch (_) { return { token, owned: false, captureCode: "runtime_error", ...slow }; }
+  }
 }());

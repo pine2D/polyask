@@ -11,7 +11,7 @@ export function createQuestionCapture(questions: QuestionHistoryService, manager
   manager.setCapturePending(site => questions.token(site) !== undefined || otherPending(site),
     site => questions.releasable(site), sites => questions.clearReleaseEvidence(sites));
   const capture = new QuestionCaptureService(questions,
-    (site, token, deadline) => manager.historyAccess.snapshot(site, token, deadline),
+    (site, token, deadline) => manager.historyAccess.snapshot(site, token, deadline, questions.canPreviewDocument(site, token)),
     () => manager.releaseUnselectedViews());
   // 正向完成证据只来自外壳生成监视（见过生成中/complete_observed 再连续确认），不看正文是否静止。
   manager.onGenerationComplete((runId, site) => capture.complete(runId, site));

@@ -42,16 +42,20 @@
       let snapshot;
       try { snapshot = S.history?.snapshot(historyToken); } catch (_) {}
       const owned = snapshot?.owned === true && snapshot.token === historyToken;
-      respond(owned ? { text: snapshot.text || null, ...(!snapshot.ended ? { state: S.getState() } : {}) } : { text: null });
+      // 文档未就绪时沿用主进程已存的部分副本及其标记，不能把卡片说明报成完整正文。
+      respond(owned && snapshot.captureCode !== "answer_pending"
+        ? { text: snapshot.text || null, ...(!snapshot.ended ? { state: S.getState() } : {}) } : { text: null });
       return;
     }
-    let text = null;
+    let text = null, file;
     try {
       const a = S.pickAdapter();
       const node = a && a.answer ? a.answer() : null;
-      text = typeof node === "string" ? node : node ? (S.toMarkdown ? S.toMarkdown(node) : S.visText(node)) : null;
+      file = S.kimiDocument?.read(node);
+      text = file?.text ?? (typeof node === "string" ? node : node ? (S.toMarkdown ? S.toMarkdown(node) : S.visText(node)) : null);
     } catch (e) {}
-    respond({ host: location.hostname, state: S.getState(), text: text || null });
+    respond({ host: location.hostname, state: S.getState(), text: text || null,
+      ...(file && !file.body ? { savedCapture: "partial" } : {}) });
   }
 
   S.readCommand = function (msg, respond) {
