@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { beginSubmissionRun, effectiveStatus, preserveSubmission, statusForResult } from '../src/main/status';
 import { generationObservationStatus } from '../src/main/generation-probe-scheduler';
+import { GenerationMonitor } from '../src/main/generation-monitor';
 import { upgradedSubmissionStatus } from '../src/main/submission-upgrade';
-import type { SiteStatus } from '../src/shared/protocol';
+import { siteStatusRunId, type SiteStatus } from '../src/shared/protocol';
 import type { SiteKey } from '../src/shared/contracts';
 
 test('submission establishes generation identity while a page failure retains it separately', () => {
@@ -34,6 +35,30 @@ test('a new broadcast clears old generation evidence on sites outside its scope 
   beginSubmissionRun(false, statuses, site => published.push(site));
   assert.equal((statuses.get('claude') as any).generation, undefined);
   assert.deepEqual(published, ['claude']);
+});
+
+test('cancelling a pending site then retrying a failure keeps both completed answers comparable', () => {
+  const monitor = new GenerationMonitor();
+  monitor.begin('run', ['claude', 'chatgpt', 'gemini', 'deepseek']);
+  const ticket = monitor.ticket('run', 'gemini')!;
+  const late = upgradedSubmissionStatus(statusForResult('claude', { ok: false, code: 'submit_unconfirmed' }, 'run'), 'run')!;
+  const warning = statusForResult('chatgpt', { ok: true, code: 'tier_unconfirmed',
+    selection: { requested: 'think', outcome: 'unconfirmed' } }, 'run');
+  const statuses = new Map<SiteKey, SiteStatus>();
+  for (const previous of [late, warning]) {
+    const site = previous.site;
+    statuses.set(site, preserveSubmission(previous, { site, phase: 'complete' }));
+  }
+
+  monitor.invalidate(['gemini']);
+  beginSubmissionRun(monitor.begin('run', ['deepseek']), statuses, () => {});
+  assert.deepEqual([...statuses.values()].filter(s => s.phase === 'complete' && siteStatusRunId(s) === 'run')
+    .map(s => s.site), ['claude', 'chatgpt']);
+  assert.equal(statuses.get('chatgpt')?.selection?.outcome, 'unconfirmed');
+  assert.equal(statuses.get('claude')?.submission?.state, 'sent');
+  assert.equal(monitor.accepts('run', 'gemini'), false);
+  monitor.begin('run', ['gemini']);
+  assert.equal(monitor.holds(ticket, 'gemini'), false);
 });
 
 test('exhausted observation clears generating evidence even while a page fault remains visible', () => {

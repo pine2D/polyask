@@ -52,9 +52,11 @@ export class GenerationMonitor {
 
   invalidate(sites?: readonly SiteKey[]): void {
     if (!sites) { this.runId = null; this.entries.clear(); return; }
-    for (const site of sites) {
-      if (this.entries.get(site)?.runId === this.runId) this.runId = null;
-      this.entries.delete(site);
+    const cancellingBroadcast = sites.some(site => this.entries.get(site)?.runId === this.runId);
+    for (const site of sites) this.entries.delete(site);
+    // 还有同轮站点时，重试须保留它们的提交、档位和完成证据。旧轮与辅助综合不算。
+    if (cancellingBroadcast && ![...this.entries.values()].some(entry => entry.runId === this.runId)) {
+      this.runId = null;
     }
   }
 
