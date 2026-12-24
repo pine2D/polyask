@@ -28,6 +28,21 @@ test("取消先终止站点执行上下文，迟到的切档及发送回包不�
   channel.dispose();
 });
 
+test("站点派发同步失败后取消同轮其他站，不应再重载该站", async () => {
+  const channel = new SiteCommandChannel(), controller = new AbortController();
+  const contents = { id: 7, send() { throw new Error("view closed"); } } as unknown as WebContents;
+  let replacements = 0;
+  try {
+    const result = await channel.send(contents, command(), {
+      timeoutResult: { ok: false, code: "submit_unconfirmed" }, signal: controller.signal,
+      onAbort: () => { replacements++; }
+    }).catch(() => null);
+    controller.abort();
+    assert.equal(replacements, 0);
+    assert.deepEqual(result, { ok: false, code: "submit_unconfirmed" });
+  } finally { channel.dispose(); }
+});
+
 test("排队期间已取消的任务不向站点发送任何动作", async () => {
   const channel = new SiteCommandChannel(), controller = new AbortController();
   controller.abort();

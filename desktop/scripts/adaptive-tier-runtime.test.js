@@ -11,7 +11,7 @@ function runtime(adapter, options = {}) {
     getBoundingClientRect: () => ({ left: 0, right: 200, top: 0, bottom: 40, width: 200, height: 40 }) };
   class Event { constructor(type, init) { this.type = type; Object.assign(this, init); } }
   const context = vm.createContext({ window: {}, location: { hostname: "test.invalid" },
-    document: { body: { dispatchEvent() {} }, dispatchEvent() {}, querySelectorAll: sel => sel.includes("textarea") ? [composer] : [] },
+    document: { body: { dispatchEvent() {} }, dispatchEvent() {}, querySelectorAll: sel => sel.includes("textarea") && !options.noComposer ? [composer] : [] },
 
     innerWidth: 1000, innerHeight: 1000, t: key => key, console: { debug() {} },
     KeyboardEvent: Event, MouseEvent: Event, CustomEvent: Event,
@@ -32,6 +32,15 @@ function runtime(adapter, options = {}) {
     dispatch: (extra = {}) => new Promise(resolve => context.window.__AMS.handleCommand({ source: "AMS", cmd: "submitPrompt", text: "fixture",
       historyToken: "current", deadline: 20000, images: [], tier: "think", ...extra }, resolve)) };
 }
+
+test("等不到输入框也给未提交回执留出时间，不在截止时误报提交未确认", async () => {
+  const r = runtime({}, { noComposer: true });
+  const deadline = r.now() + 2800;
+  const result = await r.dispatch({ deadline });
+  assert.equal(result.code, "composer_not_found");
+  assert.ok(r.now() >= deadline - 500 && r.now() <= deadline - 200);
+  assert.equal(r.submissions(), 0);
+});
 
 test("无异常但状态不可读不能报告切档成功，也不能重复点击猜结果", async () => {
   let actions = 0;

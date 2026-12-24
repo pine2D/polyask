@@ -34,7 +34,8 @@ export class SiteCommandChannel {
     const remaining = Math.max(0, command.deadline - Date.now());
     if (remaining === 0) return Promise.resolve(options.timeoutResult);
     if (options.signal?.aborted) return Promise.resolve({ ok: false, code: "cancelled" });
-    if (command.cmd === "submitPrompt" || command.cmd === "setTier" || command.cmd === "tierPreset") beforeSiteSubmit(contents.id);
+    const contentsId = contents.id;
+    if (command.cmd === "submitPrompt" || command.cmd === "setTier" || command.cmd === "tierPreset") beforeSiteSubmit(contentsId);
     const requestId = randomUUID();
     return new Promise((resolve) => {
       const finish = (result: SiteCommandResponse) => {
@@ -54,7 +55,7 @@ export class SiteCommandChannel {
         finish({ ok: false, code: "cancelled" });
       } : undefined;
       this.pending.set(requestId, {
-        contentsId: contents.id,
+        contentsId,
         resolve,
         timer,
         signal: options.signal,
@@ -62,7 +63,9 @@ export class SiteCommandChannel {
       });
       if (options.signal && onAbort) options.signal.addEventListener("abort", onAbort, { once: true });
       if (options.signal?.aborted) { onAbort?.(); return; }
-      contents.send("polyask:site-command", { requestId, command });
+      // 页面可在检查后、派发前销毁。同步异常也须撤掉定时器与取消监听，不能在稍后取消时替换新页面。
+      try { contents.send("polyask:site-command", { requestId, command }); }
+      catch { finish(options.timeoutResult); }
     });
   }
 

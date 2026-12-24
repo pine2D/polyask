@@ -13,6 +13,8 @@ import {
 
 export const TEXT_BROADCAST_BUDGET_MS = 44_000;
 export const IMAGE_BROADCAST_BUDGET_MS = 90_000;
+// 与 core.js 等输入框时给失败回执保留的时间一致。仅用于已经收到明确未就绪的轮询。
+const READINESS_HEADROOM_MS = 300;
 
 export type SiteDispatch = (
   site: SiteKey,
@@ -123,9 +125,13 @@ export class BroadcastCoordinator {
     resubmit: boolean
   ): Promise<SiteResult> {
     let resent = false;
+    let readiness: SiteResult | undefined;
     for (;;) {
       if (epoch !== this.epoch) return { ok: false, code: "cancelled" };
-      if (this.now() >= command.deadline) return { ok: false, code: "timeout" };
+      const left = command.deadline - this.now();
+      if (readiness && left <= READINESS_HEADROOM_MS) return readiness;
+      if (left <= 0) return { ok: false, code: "timeout" };
+      readiness = undefined;
       let result: SiteResult;
       try {
         result = await dispatch(site, command, signal);
@@ -149,8 +155,14 @@ export class BroadcastCoordinator {
         resent = true;
       } else if (!result.code || !RETRIABLE.has(result.code as SiteCode)) {
         return result;
+      } else if (result.ok !== false) {
+        return { ok: false, code: "invalid_response" };
+      } else if (!resent) {
+        // 仅在等待下一次派发期间保留明确的提交前失败。页面休眠后可能直接越过截止时间。
+        readiness = result;
       }
       const remaining = Math.max(0, command.deadline - this.now());
+      if (readiness && remaining <= 500 + READINESS_HEADROOM_MS) return readiness;
       if (remaining === 0) return { ok: false, code: "timeout" };
       await this.wait(Math.min(500, remaining));
     }

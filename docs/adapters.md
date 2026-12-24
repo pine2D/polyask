@@ -116,7 +116,7 @@ Claude / ChatGPT / Gemini / 千问 究竟命中通用链的哪一步（原生点
 - `tier-policy.js`（位于 `preset-dom.js` 之后）集中维护跨站无版本号排序纯函数（`pickNativeFlagship`、`pickByRank` 等），供各站内置推荐按能力/版本演进择优，避免新版本上线即失效。
 - `selection-match.js` 只匹配站点限定语义的可见、启用候选，支持显式别名、空白/零宽/连字符归一；同名歧义直接拒绝。首版由千问与 ChatGPT 使用，不凭版本号、Pro/Max 等名字推断能力，也不自动选择未登记模型。
 - 切档结果独立于发送结果：`selection.requested` 记录目标，`outcome` 区分 `preferred` / `alternative` / `mode_only` / `unconfirmed`。精确结果须有受限单行模型名和一致的 `observed`；畸形证据降为未确认。未实现精确 `selection()` 的站仅产出 `mode_only`，豆包使用本次动作证据、其余使用 `state()`，不声称精确模型；ChatGPT 的 `alternative` 仅用于显式登记的备用模型。
-- **先等输入框出现再切档**：未就绪返回 `composer_not_found`——`desktop/src/main/broadcast.ts` 把它与 `not_ready` 一起列进 `RETRIABLE`，在同一 deadline 内轮询重试（其它任何码，含新增的，默认不可重试）；提交成功但档位未确认时回 `tier_unconfirmed`（绿点带警示，不谎报全绿）。
+- **先等输入框出现再切档**：每次最多等 4s，接近总截止时给失败回执留 300ms。未就绪返回 `composer_not_found`，`desktop/src/main/broadcast.ts` 把它与 `not_ready` 一起列进 `RETRIABLE`，在同一 deadline 内轮询重试（其它任何码，含新增的，默认不可重试）。提交成功但档位未确认时回 `tier_unconfirmed`（绿点带警示，不谎报全绿）。
 - `state()` 只表示粗档位，不能证明模型版本/强度/开关精确，所以每次群发至少跑一次幂等适配器。
 - **站内 toast 已是 no-op**（`core.js` 的 `toast()` 函数体早退，调用点保留）：用户可见反馈的所有权全在 Desktop 外壳（状态通道 + live region）。九个视图各弹一条硬编码配色、与外壳主题/语言/进度脱节的提示条只会制造噪音。**判断「切档是否成功」看 `runMode` / `resolveTier` 返回值及其证据，不能只凭菜单关闭后的 `state()` 或页面提示。**
 - **切档透传绝对 `deadline`**：`runMode(mode, silent?, deadline?)` 在排队前确定默认 10s 截止时间；群发采用 `min(群发 deadline, now + 10000)`。`think`/`fast`/图片切档及其私有菜单方法传递同一时间戳，轮询和 sleep 夹取剩余时间，交互动作前检查到期。到期允许菜单关闭收尾，不再选择模型或档位；切档预算耗尽但群发仍有余量时继续提交，保留 `tier_unconfirmed`。

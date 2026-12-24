@@ -265,7 +265,8 @@
           // 新开页面若立即 runMode 会因模型切换器未渲染而切换失败：先等输入框出现
           //（页面交互就绪的代理，切换器此时通常已就位），再切档位、提交。未就绪则返回
           // composer_not_found 可在预算内重试；切档未确认仍提交并保留警示。
-          const waitMs = deadline ? Math.max(0, Math.min(4000, deadline - Date.now())) : 4000;
+          // 末次找不到输入框也要赶在通道截止前回报，否则主进程只能按提交未确认处理。
+          const waitMs = deadline ? Math.max(0, Math.min(4000, deadline - Date.now() - 300)) : 4000;
           if (!(await waitFor(() => findComposer(), waitMs))) return { host: location.hostname, ok: false, code: "composer_not_found" };
           if (deadline && Date.now() >= deadline) return { host: location.hostname, ok: false, code: "timeout" };
           let selection, tier = msg.tier, images = msg.images || [];

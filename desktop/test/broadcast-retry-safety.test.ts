@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { completeRun, failedRunSites, cancelledRunSites, uncertainRunSites, retryRequest } from "../src/renderer/broadcast-run";
 import { BroadcastFlowState } from "../src/renderer/broadcast-flow-state";
+import { BroadcastCoordinator } from "../src/main/broadcast";
 import type { BroadcastRequest } from "../src/shared/protocol";
 
 const request: BroadcastRequest = { runId: "frozen-retry", text: "Keep the original question 😀", tier: "think",
@@ -13,6 +14,62 @@ const mixed = () => completeRun(request, [
   { site: "gemini", ok: false, code: "timeout" },
   { site: "deepseek", ok: false, code: "future_failure" }
 ]);
+
+for (const budget of [44_000, 90_000]) test(`only pre-submit readiness evidence survives the ${budget}ms limit`, async () => {
+  for (const code of ["not_ready", "composer_not_found"] as const) {
+    let now = 0;
+    const coordinator = new BroadcastCoordinator(() => now, async ms => { now += ms; });
+    const one = { ...request, sites: ["claude" as const] };
+    const results = await coordinator.send(one, async () => ({ ok: false, code }), budget);
+    assert.equal(results[0].code, code);
+    assert.deepEqual(retryRequest(completeRun(one, results))?.sites, ["claude"]);
+    assert.ok(now >= budget - 500 && now <= budget);
+    let calls = 0;
+    const unclear = await coordinator.send(one, async () => {
+      if (++calls === 1) return { ok: false, code };
+      throw new Error("page detached during submit");
+    }, budget);
+    assert.equal(calls, 2);
+    assert.equal(unclear[0].code, "submit_unconfirmed");
+    assert.equal(retryRequest(completeRun(one, unclear)), null);
+  }
+});
+
+for (const wake of [43_780, 60_000]) test(`a sleeping window keeps pre-submit evidence on wake at ${wake}ms`, async () => {
+  let now = 0, calls = 0;
+  const coordinator = new BroadcastCoordinator(() => now, async () => { now = wake; });
+  const results = await coordinator.send({ ...request, sites: ["kimi"] }, async () => {
+    calls++;
+    if (calls > 1) return { ok: false, code: "submit_unconfirmed" };
+    return { ok: false, code: "not_ready" };
+  }, 44_000);
+  assert.equal(calls, 1);
+  assert.equal(results[0].code, "not_ready");
+});
+
+test("a partial retry interval leaves enough time to receive a readiness reply", async () => {
+  let now = 0, shortest = Infinity;
+  const coordinator = new BroadcastCoordinator(() => now, async ms => { now += ms; });
+  const results = await coordinator.send({ ...request, sites: ["kimi"] }, async (_site, command) => {
+    shortest = Math.min(shortest, command.deadline - now);
+    return { ok: false, code: shortest <= 300 ? "submit_unconfirmed" : "composer_not_found" };
+  }, 43_510);
+  assert.ok(shortest > 300);
+  assert.equal(results[0].code, "composer_not_found");
+});
+
+test("a contradictory success and readiness code never permits another dispatch", async () => {
+  let calls = 0;
+  const coordinator = new BroadcastCoordinator(() => 0, async () => {});
+  const one = { ...request, sites: ["kimi" as const] };
+  const results = await coordinator.send(one, async () => {
+    calls++;
+    return calls === 1 ? { ok: true, code: "not_ready" } : { ok: true };
+  }, 44_000);
+  assert.equal(calls, 1);
+  assert.equal(results[0].ok, false);
+  assert.deepEqual(uncertainRunSites(completeRun(one, results)), ["kimi"]);
+});
 
 test("default batch retry excludes uncertain, timed-out and unknown submissions", () => {
   assert.deepEqual(retryRequest(mixed()), { ...request, sites: ["claude"] });
