@@ -19,7 +19,7 @@ export function useActionFocus(busy: boolean, resolveTarget: (target: HTMLElemen
     const restore = () => {
       if (pending.current !== attempt) return;
       pending.current = null; attempt.stop();
-      if (!attempt.restore || attempt.moved || !original.isConnected || original.closest('[hidden],[inert]')) return;
+      if (attempt.moved || original.closest('[hidden],[inert]')) return;
       if (attempt.fileDialog && !doc.hasFocus()) return;
       if (doc.activeElement !== doc.body && doc.activeElement !== original) return;
       const target = resolveTarget(original);
@@ -54,6 +54,10 @@ export function useActionFocus(busy: boolean, resolveTarget: (target: HTMLElemen
     doc.addEventListener('focusin', focus); doc.addEventListener('keydown', key, true);
     doc.addEventListener('pointerdown', move, true); win?.addEventListener('blur', move);
     pending.current = attempt;
-    return (restore: boolean) => { attempt.restore = restore; };
+    return (restore: boolean) => {
+      if (pending.current !== attempt) return;
+      if (restore) attempt.restore = true;
+      else { attempt.stop(); pending.current = null; }
+    };
   };
 }

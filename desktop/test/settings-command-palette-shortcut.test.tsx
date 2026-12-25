@@ -64,7 +64,9 @@ test('reset events outrank late save replies and failed reads can be retried wit
   try {
     assert.equal(h.document.querySelector('select')!.disabled, true);
     assert.equal(h.document.body.textContent!.includes('private detail'), false);
-    await h.click(h.document.querySelector<HTMLButtonElement>('[data-command-shortcut-retry]')!);
+    const retry = h.document.querySelector<HTMLButtonElement>('[data-command-shortcut-retry]')!;
+    retry.focus(); await h.click(retry);
+    assert.equal(h.document.activeElement?.id, 'command-palette-shortcut');
     await choose(h, 'obsidian'); await act(async () => listener({ ...standard, revision: 3 }));
     await act(async () => finish(obsidian)); assert.equal(h.document.querySelector('select')!.value, 'standard');
   } finally { await h.close(); setShellApi(null); }

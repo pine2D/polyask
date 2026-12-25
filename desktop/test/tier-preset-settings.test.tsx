@@ -39,6 +39,9 @@ test('presets only read on demand and select model-dependent efforts without gue
     assert.equal(effort.value, ''); assert.equal(button(h, 'save', 'think').disabled, true);
     await select(h, 'claude-think-effort', 'Max');
     assert.equal(button(h, 'save', 'think').disabled, false);
+    const cancel = [...h.document.querySelectorAll<HTMLButtonElement>('[data-preset-mode=think] button')].find(el => el.textContent === copy.presetCancel)!;
+    cancel.focus(); await h.click(cancel);
+    assert.equal(h.document.activeElement?.id, 'claude-think-title');
   } finally { await h.close(); setShellApi(null); }
 });
 

@@ -61,6 +61,8 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 
 ## 结果库视觉与交互回归
 
+在 `desktop/` 运行 `npm run test:unit -- test/settings-recovery-interaction.check.ts test/markdown-export-native.check.ts`。检查保存后继续操作、单选失败回到已接受值、确认后返回开关、取消导出以及文件来源改变后的刷新。同步和系统文件选择框用桩，Markdown 通过实际 IPC、临时数据库与文件回读验证。
+
 键盘专项在 `desktop/` 运行 `npm run test:unit -- test/library-recovery-interaction.check.ts test/library-scale-interaction.check.ts test/task-setup-native.check.ts`。核对千条记录翻页、决策卡编辑保存、连按回车、点击非控件后 Esc、归类窗口内取消和任务确认回退。通过 `node scripts/test-safe.mjs command node scripts/reading-experience-native.mjs --workspace-only` 检查来源条、高对比度焦点、宽窄窗往返和历史末行菜单。Linux 需要显示服务或 Xvfb。
 
 在 `desktop/` 运行 `xvfb-run -a -s '-screen 0 1920x1200x24' npm run test:library-ui`。构建生产 `ArchiveSurface` + `test/ui/library-fixture.tsx`，临时 profile、禁网，输出截图与 `report.json`：

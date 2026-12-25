@@ -36,6 +36,31 @@ test('site buttons toggle independently; cancelled native save retains choices a
   } finally { await h.close(); setShellApi(null); }
 });
 
+test('cancelled picker waits for window activation and respects later input in the export panel', async () => {
+  setShellApi({ previewMarkdown: async () => exportDocuments(), exportMarkdown: async () => ({ status: 'cancelled' }) } as any);
+  const h = await mountDom(<Harness />);
+  try {
+    const doc = h.document, win = doc.defaultView!;
+    await h.click(doc.querySelector('button')!);
+    const save = doc.querySelector<HTMLButtonElement>('.markdown-export-footer .primary')!;
+    for (const moved of [false, true]) {
+      save.focus();
+      doc.hasFocus = () => false;
+      await h.click(save);
+      doc.body.tabIndex = -1; doc.body.focus();
+      let frame: FrameRequestCallback | undefined;
+      win.requestAnimationFrame = callback => { frame = callback; return 1; };
+      win.cancelAnimationFrame = () => { frame = undefined; };
+      doc.hasFocus = () => true;
+      win.dispatchEvent(new win.Event('focus'));
+      assert.ok(frame, 'a cancelled file picker awaits activation');
+      if (moved) doc.body.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+      frame(0);
+      assert.equal(doc.activeElement === (moved ? doc.body : save), true);
+    }
+  } finally { await h.close(); setShellApi(null); }
+});
+
 test('closing a loading panel ignores its late preview and reopening starts a fresh task', async () => {
   let resolve!: (v: ReturnType<typeof exportDocuments>) => void, calls = 0;
   setShellApi({ previewMarkdown: () => { calls++; return calls === 1 ? new Promise(r => { resolve = r; }) : Promise.resolve(exportDocuments()); } } as any);

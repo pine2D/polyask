@@ -7,6 +7,7 @@ import { describeProxyResult, proxyModeLabel } from "../shared/proxy-copy";
 import { proxyErrorCode, proxyOutcome } from "./proxy-form";
 import { shell } from "./shell-api";
 import type { ProxyStateHandle } from "./use-proxy-state";
+import { usePreferenceChange } from './use-preference-change';
 import { SettingsPreferenceValue } from './settings-preference-value';
 
 export function ProxySyncRow(props: {
@@ -16,23 +17,19 @@ export function ProxySyncRow(props: {
 }): React.JSX.Element {
   const { copy, proxy } = props;
   const state = proxy.state;
-  const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const broken = !!state && (state.blocked || state.stored === "invalid");
+  const { pending, save } = usePreferenceChange(props.disabled || !state || broken);
   const message = (code: string | null): string => code === "proxy_invalid" ? copy.proxySyncFixFirst : describeProxyResult(copy, code);
-  const change = async (enabled: boolean): Promise<void> => {
-    if (pending || !state || broken || state.following === enabled) return;
-    setPending(true); setFailure("");
-    let text = "";
+  const change = (enabled: boolean) => save(async () => {
+    if (state?.following === enabled) return;
+    setFailure("");
     try {
       const outcome = proxyOutcome(await shell.followProxy(enabled));
-      if (!outcome.ok) text = message(outcome.code);
-    } catch (error) {
-      text = message(proxyErrorCode(error));
-    }
+      if (!outcome.ok) setFailure(message(outcome.code));
+    } catch (error) { setFailure(message(proxyErrorCode(error))); }
     await proxy.refresh();
-    setPending(false); setFailure(text);
-  };
+  });
   const loading = copy.preferenceSyncLoading;
   return <fieldset disabled={props.disabled || pending || !state || broken} data-preference-group="proxy"
     aria-describedby="settings-follow-proxy-facts settings-follow-proxy-hint settings-follow-hint">

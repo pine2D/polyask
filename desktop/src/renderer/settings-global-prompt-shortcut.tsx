@@ -8,6 +8,7 @@ import { ipcErrorCode } from '../shared/ipc-error';
 import { ConfirmDialog } from './confirm-dialog';
 import { registerDecisionNavigationGuard } from './decision-navigation';
 import { shell } from './shell-api';
+import { useActionFocus } from './use-action-focus';
 
 const MODIFIERS = ['Control', 'Super', 'Alt', 'Shift'] as const;
 const SETTINGS_COMMANDS = new Set(['open-settings', 'open-display-settings', 'open-data-settings', 'open-drive-diagnostics']);
@@ -41,7 +42,10 @@ export function SettingsGlobalPromptShortcut(props: SettingsGlobalPromptShortcut
   const [saving, setSaving] = useState(false), [notice, setNotice] = useState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
   const sequence = useRef(0), mounted = useRef(false), inFlight = useRef(false);
-  const focusAfter = useRef<Element | null>(null);
+  const remember = useActionFocus(saving || reading || !!props.disabled, target => {
+    if (target.hasAttribute('data-shortcut-retry')) return document.querySelector('[data-shortcut-retry], #global-prompt-shortcut-key:enabled');
+    return target.matches(':disabled') ? document.getElementById('global-prompt-shortcut-title') : target;
+  });
   const pendingNavigation = useRef<(() => void) | null>(null);
   const latest = useRef(props); latest.current = props;
   const form = draft ?? formFrom(state?.accelerator ?? null);
@@ -49,15 +53,14 @@ export function SettingsGlobalPromptShortcut(props: SettingsGlobalPromptShortcut
   const navigationState = useRef({ dirty, saving }); navigationState.current = { dirty, saving };
   const candidate = parseGlobalPromptShortcut(formValue(form), isMac);
   const current = (ticket: number) => mounted.current && ticket === sequence.current;
-  const read = async (): Promise<void> => {
-    const ticket = ++sequence.current;
-    focusAfter.current = null;
+  const read = async (retry = false): Promise<void> => {
+    const ticket = ++sequence.current, finish = retry ? remember() : null;
     inFlight.current = false; setReading(true); setReadFailed(false); setState(null); setDraft(null); setNotice(''); setSaving(false);
     try {
       const next = await shell.globalPromptShortcutState();
       if (current(ticket)) setState(next);
     } catch { if (current(ticket)) setReadFailed(true); }
-    finally { if (current(ticket)) setReading(false); }
+    finally { finish?.(current(ticket)); if (current(ticket)) setReading(false); }
   };
   useEffect(() => {
     mounted.current = true; void read();
@@ -71,19 +74,10 @@ export function SettingsGlobalPromptShortcut(props: SettingsGlobalPromptShortcut
   useEffect(() => {
     if (!dirty) { pendingNavigation.current = null; setLeaveOpen(false); }
   }, [dirty]);
-  useEffect(() => {
-    if (saving || !focusAfter.current) return;
-    const target = focusAfter.current; focusAfter.current = null;
-    // Native Chromium blurs a button when its fieldset is disabled. Keep any explicit new focus.
-    if (document.activeElement !== document.body && document.activeElement !== target) return;
-    if (document.getElementById('global-prompt-shortcut-title')?.closest('[hidden],[inert]')) return;
-    const usable = target.isConnected && !target.matches(':disabled');
-    (usable ? target as HTMLElement : document.getElementById('global-prompt-shortcut-title'))?.focus();
-  }, [saving, state, notice]);
   const discard = () => { setDraft(null); setNotice(''); };
   const save = async (accelerator: string | null): Promise<void> => {
     if (inFlight.current || latest.current.disabled || !state || reading) return;
-    focusAfter.current = document.activeElement;
+    const finish = remember();
     inFlight.current = true; setSaving(true); setNotice('');
     const ticket = ++sequence.current;
     try {
@@ -98,7 +92,7 @@ export function SettingsGlobalPromptShortcut(props: SettingsGlobalPromptShortcut
       if (!current(ticket)) return;
       const text = ipcErrorCode(failure) === 'operation_busy' ? copy.globalShortcutBusy : copy.globalShortcutSaveFailed;
       setNotice(text); latest.current.onFeedback?.(text);
-    } finally { if (current(ticket)) { inFlight.current = false; setSaving(false); } }
+    } finally { finish(current(ticket)); if (current(ticket)) { inFlight.current = false; setSaving(false); } }
   };
   const status = state?.activeAccelerator
     ? formatCopy(copy.globalShortcutActive, { shortcut: displayGlobalPromptShortcut(state.activeAccelerator, isMac) })
@@ -127,12 +121,14 @@ export function SettingsGlobalPromptShortcut(props: SettingsGlobalPromptShortcut
         <div className="settings-actions">
           <button type="submit" className="settings-control" disabled={!candidate || (!dirty && state?.status !== 'unavailable')}>{saving ? copy.settingsWorking : copy.globalShortcutSave}</button>
           <button type="button" className="settings-control" disabled={!state?.accelerator && !state?.error} onClick={() => void save(null)}>{copy.globalShortcutOff}</button>
-          {dirty ? <button type="button" className="settings-control" onClick={discard}>{copy.cancel}</button> : null}
+          {dirty ? <button type="button" className="settings-control" onClick={() => {
+            discard(); document.getElementById('global-prompt-shortcut-key')?.focus();
+          }}>{copy.cancel}</button> : null}
         </div>
       </fieldset>
     </form>
     <p id="global-prompt-shortcut-status" className="settings-control-hint">{reading ? copy.globalShortcutLoading : readFailed ? copy.globalShortcutReadFailed : status}</p>
-    {readFailed ? <button type="button" data-shortcut-retry className="settings-control" onClick={() => void read()}>{copy.globalShortcutRetry}</button> : null}
+    {readFailed ? <button type="button" data-shortcut-retry className="settings-control" onClick={() => void read(true)}>{copy.globalShortcutRetry}</button> : null}
     {feedback ? <p className="settings-control-hint" role={props.onFeedback ? undefined : 'status'}>{feedback}</p> : null}
     {leaveOpen && dirty ? createPortal(<ConfirmDialog copy={copy} title={copy.globalShortcutLeaveTitle} message={copy.globalShortcutLeaveMessage}
       cancelLabel={copy.globalShortcutKeepEditing} confirmLabel={copy.globalShortcutDiscard}

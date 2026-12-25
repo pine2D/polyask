@@ -102,7 +102,9 @@ export function TierPresetSettings(props: TierPresetSettingsProps): React.JSX.El
             {pending === 'current' ? copy.presetReadingCurrent : copy.presetCurrent}</button>
           <button type="button" className="settings-control" data-preset-action="reset" disabled={!saved} title={copy.presetResetHint}
             onClick={() => void form.save(mode, true)}>{pending === 'reset' ? copy.presetResetting : copy.presetReset}</button>
-          {changed ? <button type="button" className="settings-control" onClick={() => form.cancel(mode)}>{copy.presetCancel}</button> : null}
+          {changed ? <button type="button" className="settings-control" onClick={() => {
+            form.cancel(mode); document.getElementById(`${id}-title`)?.focus();
+          }}>{copy.presetCancel}</button> : null}
         </div>
         {feedback(mode)}
       </fieldset>;

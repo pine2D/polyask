@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
+import { useActionFocus } from './use-action-focus';
+import { acceptedPreference } from './use-preference-change';
 import { resolveSettingsTarget, type SettingsCategory, type SettingsNavigationTarget, type SettingsTarget } from './settings-categories';
 
 /** Category and scroll positions live only for this settings session. */
@@ -35,4 +37,39 @@ export function useSettingsSectionNavigation(initialSection: SettingsTarget | un
     if (request.focus === 'content') target.focus({ preventScroll: true });
   }, [currentSection, revision]);
   return { bodyRef, currentSection, navigate };
+}
+
+/** 外部同步沿用原有写入门禁。只补回被临时禁用打断的键盘位置。 */
+export function useSettingsActionFocus(syncing: boolean, pending: boolean) {
+  const passive = useActionFocus(syncing || pending, acceptedPreference);
+  // React 提交 disabled 时原生 blur 可以先于合成事件发生，在提交前保留位置。
+  const last = useRef<HTMLElement | null>(null);
+  const onFocus = (event: FocusEvent<HTMLElement>) => { last.current = event.target; };
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
+    if (event.relatedTarget || !event.target.matches(':disabled')) last.current = null;
+  };
+  useLayoutEffect(() => {
+    const target = last.current;
+    if (!target?.matches(':disabled')) return;
+    last.current = null;
+    if (syncing && !pending && target.ownerDocument.hasFocus()) passive(undefined, target)(true);
+  });
+  const latest = useRef({ failedStage: '' });
+  const remember = useActionFocus(syncing || pending, target => {
+    if (target.closest('.cloud-data-controls')) {
+      return target.matches(':disabled') ? document.querySelector<HTMLInputElement>('[name=clear-cloud-confirmation]') : target;
+    }
+    const { failedStage } = latest.current;
+    const stage = failedStage && document.getElementById(`sync-stage-${failedStage}`);
+    if (stage && !stage.closest('[hidden],[inert]')) {
+      stage.scrollIntoView?.({ block: 'nearest' });
+      return stage;
+    }
+    return target.isConnected ? target : document.querySelector<HTMLButtonElement>('.sync-overview .settings-actions .primary');
+  });
+  const rememberAction = () => {
+    latest.current = { failedStage: '' };
+    return { request: latest.current, finish: remember() };
+  };
+  return { rememberAction, latest, onFocus, onBlur };
 }

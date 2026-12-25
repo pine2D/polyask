@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
   // Only the OS chooser response is controlled. Production preload, trusted IPC, SQLite reads and atomic file writes run unchanged.
   dialog.showSaveDialog = async (_window, options) => {
     assert.equal(options.filters[0].extensions[0], 'md');
-    if (cancelNext) { cancelNext = false; report.cancelled++; return { canceled: true }; }
+    if (cancelNext) { await pause(60); cancelNext = false; report.cancelled++; return { canceled: true }; }
     chosen = join(output, `${report.files.length}-${options.defaultPath}`); return { canceled: false, filePath: chosen };
   };
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_d, cb) => { report.network++; cb({ cancel: true }); });
@@ -23,6 +23,7 @@ app.whenReady().then(async () => {
     trusted: event => event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame,
     epoch: () => fixture.db.questions.lifecycle, isCurrent: () => !win.isDestroyed() });
   ipcMain.handle('polyask:bootstrap', () => fixture.data);
+  ipcMain.handle('polyask:page-zoom-get', () => 1);
   const run = expression => win.webContents.executeJavaScript(`(() => { const q=s=>document.querySelector(s), f=window.markdownFixture;
     const byLabel=label=>[...document.querySelectorAll('button')].find(n=>n.textContent===label);return (${expression});})()`);
   const until = async (expression, label) => {
@@ -31,7 +32,12 @@ app.whenReady().then(async () => {
   };
   const click = async expression => {
     await until(`!!(${expression})&&!(${expression}).disabled`, expression);
-    const point = await run(`(()=>{const node=${expression};node.scrollIntoView({block:'nearest'});const r=node.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    await run(`(${expression}).scrollIntoView({block:'nearest'})`);
+    const center = `(()=>{const node=${expression},r=node.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+      return node.contains(document.elementFromPoint(x,y)) ? {x,y} : null;})()`;
+    await until(center, 'unobstructed ' + expression);
+    const point = await run(center);
+    assert.ok(point, 'center moved before click: ' + expression);
     report.clicks.push({expression, point, hit: await run(`(()=>{const n=document.elementFromPoint(${point.x},${point.y});return {tag:n?.tagName,className:n?.className,label:n?.getAttribute('aria-label'),checked:n?.checked};})()`) });
     const zoom = win.webContents.getZoomFactor();
     for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) });
@@ -43,7 +49,9 @@ app.whenReady().then(async () => {
   const open = async (locale, theme, zoom, mode = 'history') => {
     nativeTheme.themeSource = theme; win.webContents.setZoomFactor(1); win.setContentSize(zoom === 1 ? 1200 : 960, 900);
     await win.loadFile(join(output, 'index.html'), { query: { locale, mode } }); win.webContents.setZoomFactor(zoom); win.focus(); win.webContents.focus();
-    await until("f?.ready&&document.hasFocus()&&(q('.question-main')||q('.archive-list[aria-busy=false]'))", 'fixture ready'); boundary();
+    await until("f?.ready&&document.hasFocus()&&(q('.question-main')||q('.archive-list[aria-busy=false]'))", 'fixture ready');
+    await run("document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))");
+    boundary();
   };
   const save = async () => {
     await click('byLabel(f.copy.markdownSaveOne)'); await until("!q('.markdown-export-panel')", 'saved');
@@ -69,30 +77,43 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.activeElement===q('.markdown-export-panel header button')"), true);
     cancelNext = true; await click('byLabel(f.copy.markdownSaveOne)');
     await until("q('.markdown-export-footer').textContent.includes(f.copy.markdownCancelled)", 'cancel notice');
+    assert.equal(await run("document.activeElement===byLabel(f.copy.markdownSaveOne)"), true, 'cancelled picker restores Save');
     assert.equal(await run("byLabel('Claude').getAttribute('aria-pressed')"), 'false');
     const text = await save(); assert.match(text, /CHATGPT_q-0_2/); assert.equal(text.includes('CLAUDE_q-0'), false);
-    assert.match(text, locale === 'zh-CN' ? /导出时间/ : locale === 'zh-TW' ? /匯出時間/ : /Exported at/);
+    const exported = locale === 'zh-CN' ? '导出时间' : locale === 'zh-TW' ? '匯出時間' : 'Exported';
+    const timestamp = text.match(/<p>([^<]+): (\d{4}-\d\d-\d\dT[\d:.]+Z)<\/p>/);
+    assert.equal(timestamp?.[1], exported);
+    assert.equal(new Date(timestamp[2]).toISOString(), timestamp[2]);
     await click('byLabel(f.copy.markdownMerge)'); await until("!!q('.markdown-export-record')", 'reopen'); await key('Escape');
     assert.equal(await run("!q('.markdown-export-panel')&&document.activeElement===byLabel(f.copy.markdownMerge)"), true);
     assert.equal(await run('f.keys.every(e=>e.trusted)'), true); report.cases.push({ locale, theme, zoom, geometry }); boundary();
   }
   await open('en', 'light', 1); await click("q('.question-main')"); await until("!!q('.question-reader-actions')", 'reader');
   await click('byLabel(f.copy.markdownSingle)'); await until("!byLabel(f.copy.markdownSingle).disabled&&!!document.querySelector('[role=status]')", 'single history');
+  assert.equal(await run("document.activeElement===byLabel(f.copy.markdownSingle)"), true, 'single history returns to export');
   assert.equal(fs.existsSync(chosen), true); assert.match(renderSaved(chosen), /CLAUDE_q-0_2/); report.files.push(chosen);
   await open('en', 'light', 1, 'library'); await until("!!q('[data-action=archive-answer-export]')", 'library answer');
   await click("q('[data-action=archive-answer-export]')"); await until("q('.archive-workspace .archive-status').textContent===f.copy.markdownSaved", 'single archive');
+  assert.equal(await run("document.activeElement===q('[data-action=archive-answer-export]')"), true, 'single answer returns to export');
   assert.match(renderSaved(chosen), /ARCHIVE_CLAUDE_0/); assert.equal(renderSaved(chosen).includes('ARCHIVE_CHATGPT_0'), false); report.files.push(chosen);
   await click("q('[data-action=archive-markdown-export]')"); await until("!!q('.markdown-export-record')", 'whole archive');
   assert.equal(await run("q('.markdown-export-panel').textContent.includes(f.copy.markdownSynthesis)"), true); await key('Escape');
   assert.equal(await run("document.activeElement===q('[data-action=archive-markdown-export]')"), true);
   await open('en', 'light', 1, 'bulk'); await click("q('[data-action=library-multi-select]')"); await click("q('[data-action=library-select-page]')"); await click("q('[data-action=library-bulk-export]')");
   await until("document.querySelectorAll('.markdown-export-record').length===3", 'mixed library selection');
+  await key('Escape');
+  const bulkFocused = "!q('.markdown-export-panel')&&document.activeElement===q('[data-action=library-bulk-export]')";
+  assert.equal(await run(bulkFocused), true, 'cancel returns to bulk export');
+  await click("q('[data-action=library-bulk-export]')");
+  await until("document.querySelectorAll('.markdown-export-record').length===3", 'reopen mixed selection');
   const merged = await save(); assert.match(merged, /ARCHIVE_CLAUDE_0/); assert.match(merged, /ARCHIVE_CHATGPT_1/); assert.match(merged, /DECISION_CONCLUSION/);
+  assert.equal(await run(bulkFocused), true, 'save returns to bulk export');
   await open('en', 'dark', 2);
   await click('byLabel(f.copy.markdownSelect)'); await click("q('.question-selection input')"); await click('byLabel(f.copy.markdownMerge)');
   await until("document.querySelectorAll('.markdown-export-record').length===3", 'refresh source selection');
   fixture.db.questions.delete('q-0', 9999, 'synthetic');
   await click('byLabel(f.copy.markdownSaveOne)'); await until("!!q('.markdown-export-error')", 'deleted-source error');
+  assert.equal(await run("document.activeElement===byLabel(f.copy.markdownRefresh)"), true, 'missing source offers refresh');
   await click('byLabel(f.copy.markdownRefresh)');
   await until("document.querySelectorAll('.markdown-export-record').length===2&&!byLabel(f.copy.markdownSaveOne).disabled", 'refresh recovered');
   assert.equal(await run("q('.markdown-export-footer').textContent.includes(f.copy.markdownRemoved.replace('{count}', '1'))"), true);

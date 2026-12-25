@@ -128,14 +128,17 @@ async function settingsFlow(win, name) {
   await click(win, `${find('input[name=settings-density][value=comfortable]')}.closest('label')`);
   await wait(win, '!!document.querySelector(".settings-display [role=alert]")', 'display failure');
   check(await read(win, 'document.querySelector("input[name=settings-density][value=compact]").checked'), 'failed display keeps accepted value');
+  check(await read(win, 'document.activeElement.matches("[name=settings-density][value=compact]")'), 'failed density restores the effective radio');
   await click(win, `${find('input[name=settings-density][value=comfortable]')}.closest('label')`);
   await wait(win, 'document.querySelector("input[name=settings-density][value=comfortable]").checked', 'density accepted');
   await click(win, `${find('input[name=settings-site-scale][value="1"]')}.closest('label')`);
   await wait(win, `${find('input[name=settings-site-scale][value="1"]')}.checked`, 'site scale accepted');
+  check(await read(win, 'document.activeElement.matches("[name=settings-site-scale]:checked")'), 'saved scale retains focus');
   await navigate(win, 'interaction');
   await read(win, 'document.querySelector("#command-palette-shortcut").scrollIntoView({block:"center"});document.querySelector("#command-palette-shortcut").focus()');
   await key(win, 'End');
   await wait(win, 'document.querySelector("#command-palette-shortcut").value==="obsidian"', 'shortcut accepted');
+  check(await read(win, 'document.activeElement.id==="command-palette-shortcut"'), 'successful shortcut change retains focus');
   await read(win, 'window.recoveryFixture.failShortcut()');
   await read(win, 'document.querySelector("#command-palette-shortcut").scrollIntoView({block:"center"});document.querySelector("#command-palette-shortcut").focus()'); await key(win, 'Home');
   await wait(win, '!!document.querySelector(".settings-command-shortcut .settings-control-hint:last-child") && document.querySelector(".settings-command-shortcut").textContent.includes(window.recoveryFixture.copy.commandShortcutSaveFailed)', 'shortcut save failure');
@@ -157,10 +160,50 @@ async function settingsFlow(win, name) {
   await read(win, 'window.recoveryFixture.releaseCloud()');
   await wait(win, '!document.querySelector(".panel-close").disabled', 'cloud write completes');
   check(await read(win, 'window.recoveryFixture.calls.blocking.at(-1)===false'), 'settled cloud write releases the parent navigation lock');
+  check(await read(win, 'document.activeElement.matches(".settings-advanced > summary")'), 'an explicit focus move wins over completion');
+  await type(win, '[name=clear-cloud-confirmation]', 'DELETE');
+  await click(win, textButton('syncClear'));
+  await wait(win, 'document.querySelector(".panel-close").disabled', 'second simulated cloud write');
+  await read(win, 'window.recoveryFixture.releaseCloud()');
+  await wait(win, 'document.activeElement===document.querySelector("[name=clear-cloud-confirmation]")', 'cloud write returns to confirmation');
   const minFont = await read(win, 'Math.min(...[...document.querySelectorAll(".settings-display fieldset p,.settings-advanced-hint")].map(el=>parseFloat(getComputedStyle(el).fontSize)))');
   check(minFont >= 12, 'settings helper font is at least 12px');
   await visualBounds(win, '.settings-display-options label,.settings-display fieldset>p,.settings-advanced>summary,.settings-advanced-hint');
   await shot(win, `${name}-settings`);
+  await read(win, 'window.recoveryFixture.enablePreferences()');
+  await navigate(win, 'display');
+  const choose = async selector => {
+    await read(win, `${find(selector)}.focus()`);
+    await key(win, 'Space');
+    await wait(win, `${find(selector)}.checked&&!${find(selector)}.matches(':disabled')`, 'saved ' + selector);
+    check(await read(win, `document.activeElement===${find(selector)}`), 'saved control retains focus ' + selector);
+  };
+  await choose('[name=settings-theme][value=proof]');
+  await choose('[name=settings-layout-mode][value=duel]');
+  for (const move of [false, true]) {
+    await read(win, 'window.recoveryFixture.backgroundSync(true)');
+    await wait(win, 'document.querySelector("[name=settings-layout-mode]").matches(":disabled")', 'background sync locks writes');
+    if (move) await key(win, 'Tab');
+    const active = await read(win, 'window.afterTab=document.activeElement;document.activeElement!==document.body');
+    if (move) check(active, 'Tab reaches a live control during sync');
+    await read(win, 'window.recoveryFixture.backgroundSync(false)');
+    await wait(win, 'document.querySelector("[name=settings-layout-mode]").matches(":enabled")', 'background sync settled');
+    check(await read(win, move ? 'document.activeElement===window.afterTab' : 'document.activeElement.matches("[name=settings-layout-mode]:checked")'), 'background sync respects keyboard intent');
+  }
+  await read(win, 'window.recoveryFixture.navigate("sync")');
+  await wait(win, '!!document.querySelector(".sync-overview").offsetWidth', 'sync controls');
+  await choose('[name=settings-follow-layout][value=shared]');
+  await choose('[name=draft-sync]');
+  await read(win, 'document.querySelector("[name=settings-follow-proxy][value=shared]").focus()');
+  await key(win, 'Space');
+  await wait(win, '!!document.querySelector("[data-preference-group=proxy] [role=alert]")', 'rejected proxy change');
+  check(await read(win, 'document.activeElement.matches("[name=settings-follow-proxy][value=local]:checked")'), 'rejected radio returns to accepted option');
+  await click(win, find('.sync-overview .settings-actions .primary'));
+  await wait(win, 'document.activeElement.matches(".sync-overview .primary:enabled")', 'manual sync focus');
+  await read(win, 'document.querySelector("[name=question-image-sync]").focus()');
+  await key(win, 'Space');
+  await click(win, find('.confirm-actions .primary'));
+  await wait(win, 'document.activeElement.matches("[name=question-image-sync]:checked:enabled")', 'confirmed image sync returns to checkbox');
 }
 async function healthFlow(win, name) {
   let completed = 0;

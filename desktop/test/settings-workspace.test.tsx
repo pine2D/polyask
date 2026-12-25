@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import React from "react";
+import React, { act } from "react";
+import { mountSettings, settingsElement, settingsShell, settingsStatus } from "./ui/settings-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
 
 import { SettingsWorkspace } from "../src/renderer/settings-workspace";
 import { getCopy } from "../src/shared/copy";
+import { createSyncDiagnosticSnapshot, type SyncDiagnosticSnapshot } from "../src/shared/sync-diagnostics";
 import type { SyncStatus } from "../src/shared/sync";
 import { readSource } from "./fixtures";
 
@@ -109,8 +111,69 @@ test("background status pushes refresh diagnostics without stealing focus or reo
     /useEffect\(\(\) => \{\s*setDiagnostics\(createSyncDiagnosticSnapshot\(props\.status, props\.runtime\)\);\s*\}, \[props\.runtime, props\.status\]\);/,
     "the status effect must only refresh data"
   );
-  assert.match(source, /const pendingFocus = useRef\(false\);/);
-  assert.match(source, /if \(!pendingFocus\.current\) return;/);
+});
+
+for (const origin of ['background', 'manual', 'moved']) test(`failed sync focus follows user intent: ${origin}`, async () => {
+  const h = await mountSettings({ initialSection: 'sync' });
+  const failed = { ...settingsStatus, state: 'error' as const };
+  let finish!: (value: SyncStatus) => void;
+  settingsShell({ syncNow: () => new Promise(resolve => { finish = resolve; }) });
+  try {
+    const doc = h.document, toggle = doc.getElementById('sync-diagnostics-toggle')!;
+    const sync = doc.querySelector<HTMLButtonElement>('.sync-overview .settings-actions .primary')!;
+    if (origin === 'background') {
+      toggle.focus();
+      await h.render(settingsElement({ initialSection: 'sync', status: failed }));
+      assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(doc.activeElement === toggle, true);
+    } else {
+      sync.focus(); await h.click(sync);
+      assert.equal(sync.disabled, true);
+      if (origin === 'moved') toggle.focus();
+      let announced: string | null = null;
+      doc.addEventListener('focusin', event => {
+        const stage = (event.target as HTMLElement).closest('[data-diagnostic-stage]');
+        if (stage) announced = stage.getAttribute('data-stage-state');
+      });
+      await act(async () => finish(failed));
+      if (origin === 'manual') assert.equal(announced, 'failed', 'the diagnostic must be current when focused');
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(doc.activeElement?.id, origin === 'manual' ? 'sync-stage-last-sync' : toggle.id);
+    }
+  } finally { await h.close(); }
+});
+
+test("disconnect returns to the surviving action after the original button disappears", async () => {
+  function Fixture() {
+    const [value, set] = React.useState(settingsStatus);
+    return settingsElement({ initialSection: 'sync', status: value, onStatus: set });
+  }
+  const h = await mountSettings();
+  settingsShell({ disconnectSync: async () => ({ ...settingsStatus, connected: false }) });
+  try {
+    await h.render(<Fixture />);
+    const actions = h.document.querySelector('.sync-overview .settings-actions')!;
+    const disconnect = actions.querySelector<HTMLButtonElement>('button:not(.primary)')!;
+    disconnect.focus(); await h.click(disconnect);
+    assert.equal(disconnect.isConnected, false);
+    assert.equal(h.document.activeElement === actions.querySelector('.primary'), true);
+  } finally { await h.close(); }
+});
+
+test("a slow diagnostics failure cannot redirect a newer sync action", async () => {
+  const h = await mountSettings({ initialSection: 'drive-diagnostics' });
+  let finish!: (snapshot: SyncDiagnosticSnapshot) => void;
+  settingsShell({ syncDiagnostics: () => new Promise(resolve => { finish = resolve; }), syncNow: async () => settingsStatus });
+  try {
+    const doc = h.document, retry = doc.querySelector<HTMLButtonElement>('.sync-diagnostics button:nth-last-child(2)')!;
+    retry.focus(); await h.click(retry);
+    const sync = doc.querySelector<HTMLButtonElement>('.sync-overview .settings-actions .primary')!;
+    sync.focus(); await h.click(sync);
+    doc.body.tabIndex = -1; doc.body.focus();
+    await act(async () => finish(createSyncDiagnosticSnapshot({ ...settingsStatus, state: 'error' }, runtime)));
+    assert.equal(doc.activeElement === sync, true, 'newest action owns keyboard focus');
+    assert.notEqual(doc.getElementById('sync-stage-last-sync')?.getAttribute('data-stage-state'), 'failed', 'older diagnostics cannot relabel a successful retry');
+  } finally { await h.close(); }
 });
 
 test("a stored authorization keeps a revoke action available while disconnected", () => {

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
 import type { DesktopCopy } from '../shared/copy';
 import { DEFAULT_DISPLAY_PREFERENCES, type DisplayPreferences } from '../shared/display';
-import { useActionFocus } from './use-action-focus';
+import { usePreferenceChange } from './use-preference-change';
 import { isUiTheme, UI_THEMES, UI_THEME_IDS, type UiTheme } from '../shared/ui-theme';
 
 /** 显示值始终来自外壳已接受的偏好，保存失败不显示未经接受的新值。 */
@@ -14,22 +13,9 @@ export function SettingsDisplay({ copy, display = DEFAULT_DISPLAY_PREFERENCES, b
   onThemeChange?: (theme: UiTheme) => Promise<void>;
   onChange?: (preferences: DisplayPreferences) => Promise<void>;
 }): React.JSX.Element {
-  const [pending, setPending] = useState(false), [failed, setFailed] = useState(false);
-  const inFlight = useRef(false), mounted = useRef(true);
-  const latest = useRef({ display, busy, onChange }); latest.current = { display, busy, onChange };
+  const { pending, failed, save } = usePreferenceChange(busy);
   const disabled = pending || busy || !onChange;
-  const rememberFocus = useActionFocus(pending || busy, target => target.closest('fieldset')?.querySelector<HTMLInputElement>('input:checked') ?? null);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const save = async (action: () => Promise<void>) => {
-    if (inFlight.current || latest.current.busy) return;
-    const finishFocus = rememberFocus();
-    inFlight.current = true; setPending(true); setFailed(false);
-    try { await action(); }
-    catch { if (mounted.current) setFailed(true); }
-    finally { finishFocus(true); inFlight.current = false; if (mounted.current) setPending(false); }
-  };
   const change = (patch: Partial<DisplayPreferences>) => {
-    const { display, onChange } = latest.current;
     if (onChange) void save(() => onChange({ ...display, ...patch }));
   };
   return <section className="settings-card settings-display" aria-labelledby="settings-display-title" aria-busy={pending}>

@@ -50,6 +50,9 @@ test('registration conflict keeps the attempted input and current effective shor
     assert.match(h.document.querySelector('#global-prompt-shortcut-status')!.textContent!, /Ctrl\+Alt\+Q/);
     assert.equal(feedback.at(-1), copy.globalShortcutConflict);
     assert.equal(h.document.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, false);
+    const cancel = [...h.document.querySelectorAll('button')].find(el => el.textContent === copy.cancel)!;
+    cancel.focus(); await h.click(cancel);
+    assert.equal(h.document.activeElement?.id, 'global-prompt-shortcut-key');
   } finally { await h.close(); setShellApi(null); }
 });
 
@@ -92,9 +95,12 @@ test('busy settings reject synthetic saves and failed reads require retry before
   const h = await mountDom(<SettingsGlobalPromptShortcut copy={copy} disabled />);
   try {
     assert.equal(h.document.querySelector('fieldset')!.disabled, true);
-    await h.click(h.document.querySelector<HTMLButtonElement>('[data-shortcut-retry]')!);
+    const retry = h.document.querySelector<HTMLButtonElement>('[data-shortcut-retry]')!;
+    retry.focus(); await h.click(retry);
     await submit(h);
     assert.equal(reads, 2); assert.equal(writes, 0);
+    await h.render(<SettingsGlobalPromptShortcut copy={copy} />);
+    assert.equal(h.document.activeElement?.id, 'global-prompt-shortcut-key');
     assert.equal(h.document.body.textContent!.includes('private detail'), false);
   } finally { await h.close(); setShellApi(null); }
 });

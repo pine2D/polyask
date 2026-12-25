@@ -31,7 +31,7 @@ import { describeSync } from "./sync-status";
 import { syncNeedsReauthorization, syncOverview } from "./sync-overview";
 import { shell } from "./shell-api";
 import { SettingsImageSync } from "./settings-image-sync";
-import { useSettingsSectionNavigation } from "./settings-section-navigation";
+import { useSettingsActionFocus, useSettingsSectionNavigation } from "./settings-section-navigation";
 import { focusWhenHidden } from "./focusable-controls";
 import { SettingsCategoryPanel } from './settings-category-panel';
 import { SETTINGS_CATEGORIES, settingsCategoryLabels, resolveSettingsTarget, type SettingsCategory, type SettingsTarget, type SettingsNavigationTarget } from './settings-categories';
@@ -92,7 +92,6 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
   const { bodyRef, currentSection, navigate } = useSettingsSectionNavigation(props.initialSection, props.sectionRequest, closeLocked);
   const writes = useRef({ local: false, cloud: false });
   const actionInFlight = useRef(false);
-  const pendingFocus = useRef(false);
   const busy = actionBusy || props.status.state === "syncing";
   const proxy = useProxyState({ secret: true }); // 全仓唯一带密码读取标志的调用：设置卡与同步行共用这一个句柄
   const statusText = describeSync(props.copy, props.status);
@@ -122,16 +121,7 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
     if (props.initialSection === 'drive-diagnostics') setDiagnosticsOpen(true);
   }, [props.initialSection, props.sectionRequest]);
   useEffect(() => { if (currentSection !== 'data') setConfirmation(''); }, [currentSection]);
-  useEffect(() => {
-    // Background status pushes update the panel; only an explicit action moves focus.
-    if (!pendingFocus.current) return;
-    pendingFocus.current = false;
-    const failed = diagnosticsOpen ? firstFailedSyncStage(diagnostics) : null;
-    if (failed) queueMicrotask(() => {
-      const target = document.getElementById(`sync-stage-${failed.id}`);
-      if (target && !target.closest('[hidden],[inert]')) target.focus();
-    });
-  }, [diagnostics, diagnosticsOpen]);
+  const { rememberAction, latest, onFocus, onBlur } = useSettingsActionFocus(props.status.state === 'syncing', actionBusy || diagnosticsBusy || closeLocked);
   const lastSuccess = props.status.lastSuccessAt
     ? formatCopy(props.copy.syncLastSuccess, {
       time: formatDateTime(props.status.lastSuccessAt, props.locale)
@@ -139,13 +129,16 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
     : props.copy.syncNever;
   const run = async (action: SyncAction, kind: "sync" | "connect" | "clear" | "other" = "other"): Promise<void> => {
     if (actionInFlight.current || busy || writes.current.local) return;
+    const { request, finish } = rememberAction();
     actionInFlight.current = true;
     setPendingAction(kind);
     setActionBusy(true);
     try {
       const next = await action();
-      pendingFocus.current = true;
-      if (firstFailedSyncStage(createSyncDiagnosticSnapshot(next, props.runtime))) setDiagnosticsOpen(true);
+      const snapshot = createSyncDiagnosticSnapshot(next, props.runtime);
+      setDiagnostics(snapshot);
+      const failed = firstFailedSyncStage(snapshot);
+      if (failed) { request.failedStage = failed.id; setDiagnosticsOpen(true); }
       props.onStatus(next);
       const message = describeSync(props.copy, next);
       setFeedback(kind === "clear" ? "data" : "sync", message);
@@ -154,26 +147,29 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
       setFeedback(kind === "clear" ? "data" : "sync", props.copy.syncActionFailed);
       props.onAnnounce(props.copy.syncActionFailed);
     } finally {
-      actionInFlight.current = false;
+      finish(true); actionInFlight.current = false;
       setPendingAction(null);
       setActionBusy(false);
     }
   };
   const refreshDiagnostics = async (announceFailure = true): Promise<void> => {
     if (diagnosticsBusy) return;
-    if (announceFailure) pendingFocus.current = true;
+    const focus = announceFailure ? rememberAction() : null;
+    const request = latest.current;
     setDiagnosticsBusy(true);
     try {
       const next = await shell.syncDiagnostics();
+      if (latest.current !== request) return;
       setDiagnostics(next);
-      if (firstFailedSyncStage(next)) setDiagnosticsOpen(true);
+      const failed = firstFailedSyncStage(next);
+      if (failed) { if (focus) focus.request.failedStage = failed.id; setDiagnosticsOpen(true); }
     } catch {
-      if (announceFailure) {
+      if (announceFailure && latest.current === request) {
         setFeedback("sync", props.copy.syncDiagnosticsRefreshFailed);
         props.onAnnounce(props.copy.syncDiagnosticsRefreshFailed);
       }
     } finally {
-      setDiagnosticsBusy(false);
+      focus?.finish(true); setDiagnosticsBusy(false);
     }
   };
   useEffect(() => { void refreshDiagnostics(false); }, []);
@@ -189,6 +185,7 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
   };
   const checkUpdates = async (): Promise<void> => {
     if (actionInFlight.current || busy || writes.current.local || writes.current.cloud || !props.onCheckUpdates) return;
+    const { finish } = rememberAction();
     actionInFlight.current = true;
     setActionBusy(true);
     try {
@@ -199,7 +196,7 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
       setFeedback("about", props.copy.updatePageFailed);
       props.onAnnounce(props.copy.updatePageFailed);
     } finally {
-      actionInFlight.current = false;
+      finish(true); actionInFlight.current = false;
       setActionBusy(false);
     }
   };
@@ -248,7 +245,7 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
             {SETTINGS_CATEGORIES.map(category => <option key={category} value={category}>{labels[category]}</option>)}
           </select>
         </nav>
-        <div className="settings-grid" ref={bodyRef}>
+        <div className="settings-grid" ref={bodyRef} onFocus={onFocus} onBlur={onBlur}>
         <SettingsCategoryPanel category="appearance" active={currentSection === 'appearance'} title={labels.appearance}>
           <SettingsDisplay copy={props.copy} display={props.display} busy={busy}
             theme={props.preferenceSync?.snapshot?.values.uiTheme} onThemeChange={props.preferenceSync?.onThemeChange}

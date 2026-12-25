@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { usePreferenceChange } from './use-preference-change';
 import type { DesktopCopy } from '../shared/copy';
 import { formatCopy } from '../shared/copy';
 import type { PreferenceSyncCopy } from '../shared/preference-sync-copy';
@@ -16,17 +16,8 @@ export function PreferenceSyncSettings(props: PreferenceSyncSettingsState & {
   readonly proxy?: ProxyStateHandle;
   readonly onOpenLayout?: () => void;
 }): React.JSX.Element {
-  const [pending, setPending] = useState(false), [failed, setFailed] = useState(false);
-  const mounted = useRef(true), inFlight = useRef(false), latest = useRef(props); latest.current = props;
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const change = async (action: () => Promise<void>) => {
-    if (inFlight.current || latest.current.busy || !latest.current.snapshot) return;
-    inFlight.current = true; setPending(true); setFailed(false);
-    try { await action(); }
-    catch { if (mounted.current) setFailed(true); }
-    finally { inFlight.current = false; if (mounted.current) setPending(false); }
-  };
   const { copy, snapshot } = props;
+  const { pending, failed, save } = usePreferenceChange(props.busy || !snapshot);
   const disabled = pending || props.busy || !snapshot;
   // 代理组的跟随不走 preferences-follow（主进程拒收），这里只列通用分组。
   const titles: Record<GeneralPreferenceGroup, string> = { display: copy.preferenceSyncDisplay,
@@ -66,7 +57,7 @@ export function PreferenceSyncSettings(props: PreferenceSyncSettingsState & {
       <div className="settings-display-options">{(['local', 'shared'] as const).map(value => <label key={value}>
         <input type="radio" name={`settings-follow-${group}`} value={value} disabled={disabled}
           checked={(snapshot?.following[group] ?? false) === (value === 'shared')}
-          onChange={() => { void change(() => latest.current.onFollowingChange(group, value === 'shared')); }} />
+          onChange={() => { void save(() => props.onFollowingChange(group, value === 'shared')); }} />
         <span>{value === 'shared' ? copy.preferenceSyncFollow : copy.preferenceSyncLocal}</span>
       </label>)}</div>
       {group === 'layout' && props.onOpenLayout ? <button type="button" className="settings-inline-action" disabled={disabled}
@@ -78,7 +69,7 @@ export function PreferenceSyncSettings(props: PreferenceSyncSettingsState & {
         <p id="draft-sync-description" data-draft-sync-description>{copy.draftSyncDescription}</p></span>
       <span className="preference-switch"><input type="checkbox" name="draft-sync" aria-labelledby="draft-sync-title"
         aria-describedby="draft-sync-description" checked={snapshot?.draftSync ?? false} disabled={disabled}
-        onChange={event => { const enabled = event.target.checked; void change(() => latest.current.onDraftSyncChange(enabled)); }} />
+        onChange={event => { const enabled = event.target.checked; void save(() => props.onDraftSyncChange(enabled)); }} />
         <span aria-hidden="true" /></span>
     </label>
     {pending ? <p className="settings-control-hint">{copy.preferenceSyncUpdating}</p> : null}

@@ -6,9 +6,11 @@ import { SiteHealthPanel } from '../../src/renderer/site-health';
 import { setShellApi } from '../../src/renderer/shell-api';
 import { getCopy } from '../../src/shared/copy';
 import type { CommandPaletteShortcutState } from '../../src/shared/command-palette-shortcut';
+import { DEFAULT_PREFERENCE_VALUES, type PreferenceSnapshot } from '../../src/shared/preferences';
 import type { DisplayPreferences } from '../../src/shared/display';
 import type { LocalDataStats } from '../../src/shared/local-data';
 import type { SiteHealth } from '../../src/shared/site-health';
+import type { SyncStatus } from '../../src/shared/sync';
 import { createSyncDiagnosticSnapshot } from '../../src/shared/sync-diagnostics';
 import { SITES } from '../../src/main/sites';
 import { proxyShellStubs } from './proxy-state-fixture';
@@ -22,6 +24,7 @@ const copy = getCopy(locale);
 const runtime = { version: 'fixture', distribution: 'installed' } as const;
 const status = { state: 'idle', connected: true, pending: 0, errorCount: 0, readOnly: false,
   oauthConfigured: true, secureTokenStorage: true } as const;
+const roundTrip = () => new Promise<void>(resolve => setTimeout(resolve, 60));
 let history = 2, holdCounts = false, statsFail = false, writeFail = false, displayFail = false;
 let countReply: ((value: LocalDataStats) => void) | undefined, cloudReply: (() => void) | undefined;
 const calls = { clears: 0, exports: 0, resets: 0, closes: 0, display: [] as DisplayPreferences[], health: [] as string[], blocking: [] as boolean[] };
@@ -39,6 +42,9 @@ setShellApi({
     shortcutFail = false; for (const listener of shortcutListeners) listener(shortcut); return shortcut;
   },
   ...proxyShellStubs(),
+  followProxy: async () => { await roundTrip(); throw Error('proxy_invalid'); },
+  syncNow: async () => { await roundTrip(); return status; },
+  setImageSyncEnabled: async (enabled: boolean) => { await roundTrip(); return { ...status, imageSyncEnabled: enabled }; },
   cancelBackup: async () => {},
   syncDiagnostics: async () => createSyncDiagnosticSnapshot(status, runtime),
   getLocalDataStats: async () => {
@@ -52,12 +58,17 @@ setShellApi({
   clearRemoteSync: () => new Promise(resolve => { cloudReply = () => resolve(status); })
 } as any);
 function Fixture(): React.JSX.Element {
+  const [sync, setSync] = useState<SyncStatus>(status);
   const [section, setSection] = useState<SettingsTarget>('overview');
   const [request, setRequest] = useState(0);
+  const [preferences, setPreferences] = useState<PreferenceSnapshot | null>(null);
   const [display, setDisplay] = useState<DisplayPreferences>({ density: 'compact', siteScale: 0.9 });
   const [healthCase, setHealthCase] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
   (window as any).recoveryFixture = {
+    backgroundSync: (active: boolean) => setSync(previous => ({ ...previous, state: active ? 'syncing' : 'idle' })),
+    enablePreferences: () => setPreferences({ deviceId: 'fixture', values: DEFAULT_PREFERENCE_VALUES, draftSync: false,
+      initialized: [], versions: {}, following: { display: false, layout: false, siteZoom: false, proxy: false } }),
     copy, calls, failShortcut: () => { shortcutFail = true; },
     navigate: (next: typeof section) => { setHealthCase(null); setSection(next); setRequest(value => value + 1); },
     holdCounts: () => { holdCounts = true; },
@@ -80,10 +91,16 @@ function Fixture(): React.JSX.Element {
         onClearData={() => record('cache')} onCopyReport={() => record('report')} onExportSnapshot={() => record('snapshot')} />
     </div>;
   }
-  return <SettingsWorkspace copy={copy} locale={locale} runtime={runtime} status={status} display={display}
+  return <SettingsWorkspace copy={copy} locale={locale} runtime={runtime} status={sync} display={display}
+    preferenceSync={preferences ? { snapshot: preferences,
+      onThemeChange: async uiTheme => { await roundTrip(); setPreferences({ ...preferences, values: { ...preferences.values, uiTheme } }); },
+      onLayoutModeChange: async layoutMode => { await roundTrip(); setPreferences({ ...preferences, values: { ...preferences.values, layoutMode } }); },
+      onFollowingChange: async (group, value) => { await roundTrip(); setPreferences({ ...preferences, following: { ...preferences.following, [group]: value } }); },
+      onDraftSyncChange: async draftSync => { await roundTrip(); setPreferences({ ...preferences, draftSync }); }
+    } : undefined}
     initialSection={section} sectionRequest={request} onDisplayChange={async value => {
-      calls.display.push(value); if (displayFail) { displayFail = false; throw Error('fixture-display-failed'); } setDisplay(value);
-    }} onStatus={() => {}} onAnnounce={() => {}} onClose={() => { calls.closes++; }}
+      await roundTrip(); calls.display.push(value); if (displayFail) { displayFail = false; throw Error('fixture-display-failed'); } setDisplay(value);
+    }} onStatus={setSync} onAnnounce={() => {}} onClose={() => { calls.closes++; }}
     onBlockingChange={value => { calls.blocking.push(value); }} />;
 }
 window.addEventListener('keyup', event => { (window as any).recoveryKeyUp = { key: event.key, trusted: event.isTrusted }; });

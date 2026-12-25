@@ -6,6 +6,7 @@ import type { PreferenceSnapshot } from '../shared/preferences';
 import { compareSyncVersion } from '../shared/sync';
 import { presetKey, isTierPreset, type PresetMode, type TierPreset, type TierPresetCatalog } from '../shared/tier-presets';
 import { shell } from './shell-api';
+import { useActionFocus } from './use-action-focus';
 
 export interface PresetDraft { readonly model: string; readonly effort: string | null | undefined }
 type PresetAction = 'refresh' | 'model' | 'current' | 'save' | 'reset';
@@ -44,10 +45,13 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
   const activeSite = useRef(site); activeSite.current = site;
   const savedRef = useRef(saved), draftRef = useRef(drafts); savedRef.current = saved; draftRef.current = drafts;
   const sequence = useRef(0), mounted = useRef(false), inFlight = useRef(false);
-  const focusAfter = useRef<{ target: Element | null; mode?: PresetMode } | null>(null);
+  const rememberFocus = useActionFocus(!!pending || !!props.disabled || !props.snapshot, target => {
+    if (target.isConnected && !target.matches(':disabled')) return target;
+    return document.getElementById(notice?.mode ? `${site}-${notice.mode}-title` : 'tier-presets-title');
+  });
   const current = (ticket: number) => mounted.current && sequence.current === ticket && activeSite.current === site;
   useEffect(() => {
-    mounted.current = true; sequence.current++; inFlight.current = false; focusAfter.current = null;
+    mounted.current = true; sequence.current++; inFlight.current = false;
     const next = values(latest.current.snapshot, site); savedRef.current = next; draftRef.current = next;
     setSaved(next); setDrafts(next); setModels(null); setCatalogs(new Map()); setPending(null); setNotice(null);
     return () => { mounted.current = false; sequence.current++; };
@@ -58,19 +62,10 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
       think: sameDraft(draft.think, previous.think) ? next.think : draft.think }));
     setSaved(next);
   }, [props.snapshot, site]);
-  useEffect(() => {
-    if (pending || !focusAfter.current) return;
-    const { target, mode } = focusAfter.current; focusAfter.current = null;
-    if (document.activeElement !== document.body && document.activeElement !== target) return;
-    const title = document.getElementById('tier-presets-title');
-    if (title?.closest('[hidden],[inert]')) return;
-    const fallback = mode ? document.getElementById(`${site}-${mode}-title`) : title;
-    (target?.isConnected && !target.matches(':disabled') ? target as HTMLElement : fallback)?.focus();
-  }, [pending, notice]);
   const run = async (operation: PresetOperation, action: (ticket: number) => Promise<void | string>, message: string) => {
     if (inFlight.current || latest.current.disabled || !latest.current.snapshot) return;
     const ticket = ++sequence.current; inFlight.current = true;
-    focusAfter.current = { target: document.activeElement, mode: operation.mode };
+    const finish = rememberFocus();
     const publish = (text: string, tone: PresetNotice['tone']) => {
       setNotice({ mode: operation.mode, text, tone });
       const copy = latest.current.copy;
@@ -86,7 +81,7 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
       if (current(ticket)) publish(result ?? message, 'success');
     } catch (error) {
       if (current(ticket)) publish(failureText(latest.current.copy, error, operation.kind), 'error');
-    } finally { if (current(ticket)) { inFlight.current = false; setPending(null); } }
+    } finally { finish(current(ticket)); if (current(ticket)) { inFlight.current = false; setPending(null); } }
   };
   const refresh = () => run({ kind: 'refresh' }, async ticket => {
     const first = await shell.getTierPresets(site); if (!current(ticket)) return;
