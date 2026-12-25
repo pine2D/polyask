@@ -105,7 +105,10 @@ async function run(win, locale, width) {
   check(await win.webContents.executeJavaScript("window.libraryScale.command('away')===false&&!document.querySelector('#library-other-surface')"), 'parent command refuses to leave during pending write');
   await click(win, action('bulk-stop'));
   await win.webContents.executeJavaScript('window.libraryScale.finish()');
-  await until(win, '!window.libraryScale.blocked&&document.querySelectorAll(".library-item-title").length===100&&document.querySelector(".archive-list").getAttribute("aria-busy")==="false"');
+  // 父层先解锁，旧列表此时也有 100 行。等本次结果和首行星标都显示后再继续操作。
+  await until(win, `!window.libraryScale.blocked && document.querySelectorAll('.library-item-title').length===100
+    && document.querySelector('.archive-list').getAttribute('aria-busy')==='false' && !!document.querySelector('.library-bulk-result')
+    && document.querySelector('.library-content-row [data-star-button]')?.ariaPressed==='true'`);
   check(await win.webContents.executeJavaScript("window.libraryScale.writes.length===1&&document.querySelector('.library-bulk-result').textContent.includes('1')&&!document.querySelector('.library-close').disabled"), 'stop settles one request without starting the next');
   await click(win, action('clear-selection'));
   const box = await win.webContents.executeJavaScript("(()=>{const n=document.querySelector('.archive-list');const r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);window.libraryNativeWheel=null;window.libraryWheelBox={x,y,width:r.width,height:r.height,clientHeight:n.clientHeight,scrollHeight:n.scrollHeight,overflowY:getComputedStyle(n).overflowY,hitInside:!!hit&&n.contains(hit),hover:n.matches(':hover')};document.addEventListener('wheel',event=>{window.libraryNativeWheel={trusted:event.isTrusted,hitInside:n===event.target||n.contains(event.target),deltaY:event.deltaY,defaultPrevented:event.defaultPrevented,x:event.clientX,y:event.clientY};},{once:true,capture:true});return window.libraryWheelBox;})()");
