@@ -163,13 +163,17 @@ test("disconnect returns to the surviving action after the original button disap
 test("a slow diagnostics failure cannot redirect a newer sync action", async () => {
   const h = await mountSettings({ initialSection: 'drive-diagnostics' });
   let finish!: (snapshot: SyncDiagnosticSnapshot) => void;
-  settingsShell({ syncDiagnostics: () => new Promise(resolve => { finish = resolve; }), syncNow: async () => settingsStatus });
+  let synced!: () => void;
+  settingsShell({ syncDiagnostics: () => new Promise(resolve => { finish = resolve; }),
+    syncNow: () => new Promise(resolve => { synced = () => resolve(settingsStatus); }) });
   try {
     const doc = h.document, retry = doc.querySelector<HTMLButtonElement>('.sync-diagnostics button:nth-last-child(2)')!;
     retry.focus(); await h.click(retry);
     const sync = doc.querySelector<HTMLButtonElement>('.sync-overview .settings-actions .primary')!;
     sync.focus(); await h.click(sync);
     doc.body.tabIndex = -1; doc.body.focus();
+    await act(async () => synced());
+    assert.equal(doc.activeElement === sync, true, 'a completed action does not wait for earlier diagnostics');
     await act(async () => finish(createSyncDiagnosticSnapshot({ ...settingsStatus, state: 'error' }, runtime)));
     assert.equal(doc.activeElement === sync, true, 'newest action owns keyboard focus');
     assert.notEqual(doc.getElementById('sync-stage-last-sync')?.getAttribute('data-stage-state'), 'failed', 'older diagnostics cannot relabel a successful retry');

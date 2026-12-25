@@ -52,7 +52,10 @@ export function useSettingsActionFocus(syncing: boolean, pending: boolean) {
     const target = last.current;
     if (!target?.matches(':disabled')) return;
     last.current = null;
-    if (syncing && !pending && target.ownerDocument.hasFocus()) passive(undefined, target)(true);
+    const doc = target.ownerDocument;
+    if (syncing && !pending && doc.hasFocus() && (doc.activeElement === target || doc.activeElement === doc.body)) {
+      passive(undefined, target)(true);
+    }
   });
   const latest = useRef({ failedStage: '' });
   const remember = useActionFocus(syncing || pending, target => {

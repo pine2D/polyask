@@ -45,6 +45,26 @@ async function page(win, edge) {
 async function run(win, locale, width) {
   await until(win, "window.libraryScale&&document.querySelectorAll('.library-item-title').length===100&&!document.querySelector('.archive-list').getAttribute('aria-busy').includes('true')");
   check(await win.webContents.executeJavaScript("document.querySelector('.library-pagination').textContent.includes('1000')"), 'complete result count is visible');
+  if (locale === 'en') {
+    await until(win, '!!document.querySelector(".archive-detail-heading h1")');
+    await click(win, q(width === 640 ? '.folder-back-list' : '.folder-back-navigation'));
+    await click(win, q('.library-focus'));
+    check(await win.webContents.executeJavaScript(`document.querySelector('.library').dataset.focused==='true'
+      && document.querySelector('.archive-detail-heading h1').getClientRects().length===1
+      && !document.querySelector('.folder-content-list').getClientRects().length`), 'focus from list or folders shows the selected record');
+    await click(win, q('.library-focus'));
+    await click(win, q('.library-filter-toggle'));
+    await click(win, q('[name=library-sort]')); await key(win, 'End'); await key(win, 'Enter');
+    await until(win, 'window.libraryScale.queries.at(-1).sort==="title-asc" && document.activeElement.name==="library-sort"');
+    await click(win, q('[name=library-sort]')); await key(win, 'Home'); await key(win, 'Enter');
+    await until(win, 'window.libraryScale.queries.at(-1).sort==="updated-desc" && document.activeElement.name==="library-sort"');
+    for (const name of ['library-sort', 'library-page']) {
+      await click(win, q(`[name=${name}]`)); await key(win, 'Enter');
+      check(await win.webContents.executeJavaScript(`document.activeElement.name==='${name}' && document.activeElement.getAttribute('aria-expanded')==='false'
+        && document.querySelectorAll('.library-item-title').length===100`), 'choosing the current value keeps the list usable: ' + name);
+    }
+    await click(win, q('.library-filter-toggle'));
+  }
   await browse(win); await click(win, q('[name="library-search"]'));
   const queryCount = await win.webContents.executeJavaScript('window.libraryScale.queries.length');
   const searched = nativePerformance(app, '1000-record-search-input-to-ready');

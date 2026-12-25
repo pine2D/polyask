@@ -203,22 +203,28 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
       if (!selected) setPane('list');
     });
   };
-  const rememberPage = useActionFocus(loading, button => {
-    if (!button.matches(':disabled')) return button;
-    return loadFailed ? reading.root.current?.querySelector('.folder-content-list .archive-list button') ?? null
-      : button.closest('nav')?.querySelector<HTMLButtonElement>('[name=library-page]') ?? null;
+  const rememberList = useActionFocus(loading, button => {
+    if (loadFailed) return reading.root.current?.querySelector('.folder-content-list .library-empty button') ?? null;
+    if (button.isConnected && !button.matches(':disabled')) return button;
+    return button.closest('nav')?.querySelector<HTMLButtonElement>('[name=library-page]')
+      ?? reading.root.current?.querySelector<HTMLInputElement>('[name=library-search]') ?? null;
   });
-  const changePage = (value: number) => {
+  const loadList = (update: () => void, trigger = document.activeElement) => {
+    const finish = rememberList(undefined, trigger);
+    setLoadState('loading'); update(); finish(true);
+  };
+  const changeList = (update: () => void) => {
     const trigger = document.activeElement;
     navigate(() => {
-      const finish = rememberPage(undefined, trigger);
-      setLoadState('loading'); setPage(value); listScroll.current = 0;
-      finish(true);
+      listScroll.current = 0;
+      loadList(update, trigger);
     });
   };
-  const changeSort = (value: LibrarySort) => navigate(() => {
-    filterChanged.current = true; setLoadState('loading'); setSort(value); listScroll.current = 0;
-  });
+  // 重选当前值不会触发查询，不能先清空列表或等待不存在的回包。
+  const changePage = (value: number) => { if (value !== page) changeList(() => setPage(value)); };
+  const changeSort = (value: LibrarySort) => {
+    if (value !== sort) changeList(() => { filterChanged.current = true; setSort(value); });
+  };
   const openArchive = (record?: ArchiveRecord) => navigate(() => { setNewSource(null); if (record) setFilters({ folderId: '' }); setSelected(record ? { kind: 'archive', record } : null); setPane(record ? 'detail' : 'list'); });
   const changed = (deleted = false, starredRecord?: ArchiveRecord) => { if (starredRecord) { starred({ kind: 'archive', record: starredRecord }); return; } if (deleted) { setSelected(null); setFocused(false); setPane('list'); } refresh(); };
   const savedArchive = (record: ArchiveRecord) => { setFailure(null); setFilters({ folderId: '' }); setSelected({ kind: 'archive', record }); setNewSource(null); setPane('detail'); refresh(); };
@@ -286,12 +292,12 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
   const hiddenSelection = selectedKeys.filter(key => !visibleKeys.has(key)).length;
   const labels = getLibraryCopy(props.locale);
   return <LibraryRecordToolbar.Provider value={focused && !newSource && selected?.kind === 'archive' ? recordToolbar : null}>
-  <section ref={reading.root} tabIndex={-1} className="folder-workspace library" data-focused={focused} data-pane={pane} aria-label={copy.archiveTitle} aria-busy={busy}
+  <section ref={reading.root} tabIndex={-1} className="folder-workspace library" data-focused={focused} data-pane={focused ? 'detail' : pane} aria-label={copy.archiveTitle} aria-busy={busy}
     onBlur={event => {
       if (event.target.closest('.folder-sidebar, .folder-back-navigation')) {
         focusWhenHidden(event, '.folder-sidebar, .folder-back-navigation', '.folder-back-navigation',
           '.folder-sidebar [aria-current=page]', '[name=library-folder-search]', '.library-focus', '.library-close');
-      } else focusWhenHidden(event, '.folder-content-list, .folder-detail, .folder-back-list, .library-focus',
+      } else focusWhenHidden(event, '.folder-content-list, .folder-detail, .folder-back-list',
         '.folder-back-list', '[data-action=library-open-item][aria-current=true]', '[name=library-search]', '.library-focus', '.library-close');
     }}>
     <header className="folder-toolbar">
@@ -322,7 +328,7 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
       <FolderSidebar copy={copy} locale={props.locale} folders={folders} selected={filters.folderId ?? ''} disabled={busy} onSelect={folderId => change({ folderId })} onChanged={refresh} />
       <LibraryContentList onFavorite={favoriteItem} copy={copy} locale={props.locale} items={items} filters={filters} previousFilters={previousFilters} tags={tags} loading={loading}
         serverPage={{ page, total }}
-        failed={loadFailed} selectedKey={selected ? contentKey(selected) : null} onChange={change} onRetry={refresh}
+        failed={loadFailed} selectedKey={selected ? contentKey(selected) : null} onChange={change} onRetry={() => loadList(refresh)}
         page={page} sort={sort} selectedKeys={selectedKeys} onSelectedKeysChange={setSelectedKeys}
         onPageChange={changePage} onSortChange={changeSort}
         listScroll={listScroll.current} onScroll={value => { listScroll.current = value; session.update({ listScroll: value }); }} disabled={busy}

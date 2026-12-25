@@ -101,13 +101,20 @@ test('changing folder and favorites retains matching reading without losing the 
 });
 
 test('a failed query retains the reader and exposes failure rather than clearing it as empty', async () => {
-  api(async filters => { if (filters.query) throw new Error('fixture_read_failure'); return [content]; });
+  let failures = 2;
+  api(async filters => { if (filters.query && failures-- > 0) throw new Error('fixture_read_failure'); return [content]; });
   const h = await mountDom(workspace());
   try {
     await waitForInitial(); await h.input(h.document.querySelector<HTMLInputElement>('[name="library-search"]')!, 'sky');
     await waitForQuery(); assert.equal(readerTitle(h.document), record.task);
     assert.equal(h.document.querySelector('.archive-status')?.textContent?.includes(copy.folderLoadFailed), true);
     assert.equal(h.document.querySelector<HTMLInputElement>('[name="library-search"]')?.value, 'sky');
+    for (const expected of ['.archive-list .library-empty button', '[name=library-search]']) {
+      const retry = button(h.document, '.archive-list .library-empty button');
+      retry.focus(); await h.click(retry); await waitForQuery();
+      assert.equal(h.document.activeElement?.matches(expected), true, 'retry hands off to ' + expected);
+    }
+    assert.equal(readerTitle(h.document), record.task);
   } finally { await h.close(); setShellApi(null); }
 });
 

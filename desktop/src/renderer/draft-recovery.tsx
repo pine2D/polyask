@@ -50,6 +50,18 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
     prior.current = confirmation;
   }, [confirmation]);
   useEffect(() => {
+    if (props.compact || !confirmation) return;
+    // 点击提示文字后焦点可能已离开确认区。行内确认先于外层编辑器接收 Esc。
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (!cancel.current?.closest('details[open]') || cancel.current.closest('[hidden],[inert]')) return;
+      event.preventDefault();
+      if (!busy) setConfirmation(null);
+    };
+    document.addEventListener('keydown', back, true);
+    return () => document.removeEventListener('keydown', back, true);
+  }, [props.compact, confirmation, busy]);
+  useEffect(() => {
     runEpoch.current++; setSelected(null); setConfirmation(null); setMessage(''); setWorking(false);
     return () => { runEpoch.current++; };
   }, [props.contextKey]);
@@ -75,11 +87,7 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
     {changed && <p role="status">{copy.draftSourceChanged}</p>}
     {!current && <p role="status">{copy.draftReviewChanged}</p>}
     {message && <p role="status">{message}</p>}
-    {confirmation ? <section className="draft-confirm" onKeyDown={event => {
-      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
-      event.preventDefault(); event.stopPropagation();
-      if (!busy) setConfirmation(null);
-    }} aria-label={confirmation === 'restore' ? copy.draftRestoreConfirm : copy.draftRemoveConfirm}>
+    {confirmation ? <section className="draft-confirm" aria-label={confirmation === 'restore' ? copy.draftRestoreConfirm : copy.draftRemoveConfirm}>
       <p>{confirmation === 'restore' ? copy.draftRestoreConfirm : copy.draftRemoveConfirm}</p>
       {confirmation === 'remove' && <p>{copy.draftRemoveHint}</p>}
       <div className="confirm-actions"><button type="button" ref={cancel} disabled={busy} onClick={() => setConfirmation(null)}>{copy.draftKeepEditing}</button>

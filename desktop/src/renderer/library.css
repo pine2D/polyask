@@ -190,7 +190,7 @@
 @container library-workspace (max-width: 900px) {
   .library .folder-columns { grid-template-columns: minmax(0, 1fr); }
   .library .folder-toolbar { padding: 5px 8px; gap: 6px; }
-  .library .library-scope, .library .library-focus, .library .folder-toolbar button > span { display: none; }
+  .library .library-scope, .library .folder-toolbar button > span { display: none; }
   .library[data-pane=detail] .folder-toolbar .folder-back-list { display: inline-flex; }
   .library[data-pane=list] .folder-detail, .library[data-pane=detail] .folder-content-list { display: none; }
 }

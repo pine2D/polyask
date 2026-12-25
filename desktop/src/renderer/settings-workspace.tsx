@@ -121,7 +121,8 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
     if (props.initialSection === 'drive-diagnostics') setDiagnosticsOpen(true);
   }, [props.initialSection, props.sectionRequest]);
   useEffect(() => { if (currentSection !== 'data') setConfirmation(''); }, [currentSection]);
-  const { rememberAction, latest, onFocus, onBlur } = useSettingsActionFocus(props.status.state === 'syncing', actionBusy || diagnosticsBusy || closeLocked);
+  // 诊断只锁住自己的刷新按钮，旧请求不能延迟其它操作的回焦。
+  const { rememberAction, latest, onFocus, onBlur } = useSettingsActionFocus(props.status.state === 'syncing', actionBusy || closeLocked);
   const lastSuccess = props.status.lastSuccessAt
     ? formatCopy(props.copy.syncLastSuccess, {
       time: formatDateTime(props.status.lastSuccessAt, props.locale)

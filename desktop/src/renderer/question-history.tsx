@@ -140,6 +140,7 @@ export function QuestionHistory({ open, active = true, copy, sites, draft, draft
       // Portaled action menus handle Escape and Tab before the history surface.
       if (panel.current?.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) return;
       if (e.key === 'Escape') {
+        if (markdown.busy) { e.preventDefault(); e.stopImmediatePropagation(); return; }
         const menu = [...(panel.current?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? [])].find(node => !node.closest('[hidden]'));
         e.preventDefault(); e.stopImmediatePropagation();
         if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
@@ -156,7 +157,7 @@ export function QuestionHistory({ open, active = true, copy, sites, draft, draft
       }
     };
     window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);
-  }, [open, detailView, confirmation, organizing, full, openRequest, onReadingCancelled, reaskFlow.confirming, markdown.active]);
+  }, [open, detailView, confirmation, organizing, full, openRequest, onReadingCancelled, reaskFlow.confirming, markdown.active, markdown.busy]);
   const load = useCallback(async (cursor?: string, refresh = false) => {
     if (refresh && listPending.current) return;
     const request = ++sequence.current;
@@ -228,13 +229,13 @@ export function QuestionHistory({ open, active = true, copy, sites, draft, draft
     finally { if (detailPending.current === request) detailPending.current = 0; }
   };
   useEffect(() => {
-    if (!open || confirmation || restoring || organizing || markdown.active) return;
+    if (!open || confirmation || restoring || organizing || markdown.active || markdown.busy) return;
     const timer = setInterval(() => {
       if (detailView) { if (detail) void read(detail.question.id, detail.loadedAnswerId ?? undefined, true); }
       void load(undefined, true);
     }, 5_000);
     return () => clearInterval(timer);
-  }, [open, detail?.question.id, detail?.loadedAnswerId, detailView?.state, confirmation, restoring, organizing, markdown.active, load, page.items.length]);
+  }, [open, detail?.question.id, detail?.loadedAnswerId, detailView?.state, confirmation, restoring, organizing, markdown.active, markdown.busy, load, page.items.length]);
   useEffect(() => {
     if (open && openRequest) void read(openRequest.questionId, openRequest.answerId, false, openRequest.request);
   }, [open, openRequest?.request, openRequest?.questionId, openRequest?.answerId, openRequest?.source]);

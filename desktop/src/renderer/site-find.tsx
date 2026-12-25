@@ -99,7 +99,7 @@ export function SiteFind({ copy, sites, layout }: { readonly copy: DesktopCopy; 
       if (chips && chips.scrollWidth > chips.clientWidth) node.dataset.fit = 'sites';
       if ((input.current?.getBoundingClientRect().width ?? 0) < 240 || node.scrollWidth > node.clientWidth)
         node.dataset.fit = 'sites extras';
-      if (focused && node.contains(focused) && !focused.getClientRects().length && node.dataset.fit) {
+      if (focused && node.ownerDocument.hasFocus() && node.contains(focused) && !focused.getClientRects().length && node.dataset.fit) {
         node.querySelector<HTMLButtonElement>('[name=site-find-menu]')?.focus();
       }
     };

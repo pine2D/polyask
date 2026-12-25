@@ -67,12 +67,19 @@ test('deleting a copy requires confirmation and a failed removal keeps its previ
     onRestore={() => true} onRemove={async value => { removed.push(value.id); return false; }} />);
   const button = (text: string) => [...h.document.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === text)!;
   try {
+    await h.click(h.document.querySelector('summary')!);
     await h.click(button(copy.draftReview)); await h.click(button(copy.draftRemove));
     assert.deepEqual(removed, []);
     const back = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     await act(async () => { h.document.activeElement!.dispatchEvent(back); });
     assert.equal(back.defaultPrevented, true);
     assert.equal(h.document.activeElement?.getAttribute('data-draft-action'), 'remove');
+    await h.click(button(copy.draftRemove));
+    (h.document.activeElement as HTMLElement).blur();
+    const escape = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => { h.document.body.dispatchEvent(escape); });
+    assert.equal(escape.defaultPrevented, true, 'clicking static text does not leave the editor on Escape');
+    assert.equal(h.document.querySelector('.draft-confirm') === null, true);
     await h.click(button(copy.draftRemove));
     await h.click(button(copy.draftRemove));
     assert.deepEqual(removed, ['draft-b']);

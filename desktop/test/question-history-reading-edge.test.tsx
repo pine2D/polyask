@@ -4,6 +4,24 @@ import { act } from 'react';
 import { a1, a2, b, copy, deferred, detail, historyMount, waitFor } from './ui/history-dom';
 import type { QuestionDetail } from '../src/shared/question-history';
 
+test('Escape cannot dismiss the reader while a single answer export owns its controls', async () => {
+  const preview = deferred<never[]>();
+  const h = await historyMount({ previewMarkdown: () => preview.promise });
+  const escape = () => act(async () => { h.window.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  try {
+    await waitFor(() => h.document.querySelector('.question-main'));
+    await h.click(h.document.querySelector<HTMLElement>('.question-main')!);
+    await h.click(h.button(copy.markdownSingle));
+    assert.equal(h.button(copy.questionBack).disabled, true);
+    await escape();
+    assert.equal(h.document.querySelector('.question-back') !== null, true);
+    await act(async () => preview.resolve([]));
+    assert.equal(h.button(copy.questionBack).disabled, false);
+    await escape();
+    assert.equal(h.document.querySelector('.question-back') === null, true);
+  } finally { await h.close(); }
+});
+
 test('an explicit body request without matching loaded identity never becomes a missing-copy claim', async () => {
   for (const returnedId of [a2.id, undefined]) {
     const h = await historyMount({ getQuestion: async (_q: string, answerId?: string) => answerId
