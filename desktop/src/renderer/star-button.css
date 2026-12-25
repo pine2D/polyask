@@ -6,15 +6,15 @@
   border-radius: 2px; cursor: default;
 }
 .question-history button.star-button {
-  flex: 0 0 max(24px, var(--target-size));
-  width: max(24px, var(--target-size));
-  height: max(24px, var(--target-size));
-  min-height: max(24px, var(--target-size));
+  flex-basis: var(--reading-action-size);
+  width: var(--reading-action-size);
+  height: var(--reading-action-size);
+  min-height: var(--reading-action-size);
 }
-:is(.archive-detail-actions, .library-record-actions, .question-record-actions) button.star-button {
+:is(.archive-detail-actions, .decision-detail-actions, .question-record-actions) button.star-button {
   color: var(--text); background: var(--plat-g300); border-color: var(--plat-ink); box-shadow: var(--plat-btn-bevel);
 }
-:is(.archive-detail-actions, .library-record-actions, .question-record-actions) button.star-button:active:not(:disabled) {
+:is(.archive-detail-actions, .decision-detail-actions, .question-record-actions) button.star-button:active:not(:disabled) {
   color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: var(--plat-btn-bevel-pressed);
 }
 :is(.star-button, .star-filter) svg { width: 13px; height: 13px; flex: 0 0 auto; }

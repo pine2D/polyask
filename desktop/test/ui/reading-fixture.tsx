@@ -65,12 +65,9 @@ function toolbarLayout() {
   check(!toolbar.querySelector('.question-prompt-actions'), 'record actions are separate from answer actions');
   for (const name of [copy.questionCopy, copy.questionCopyPrompt]) {
     const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
-    const label = button.parentElement!.querySelector<HTMLElement>('[aria-hidden="true"]');
-    check(!!label && label.textContent === name && label.getClientRects().length > 0, 'copy object label is visible beside its icon');
-    if (label) {
-      const l = label.getBoundingClientRect(), b = button.getBoundingClientRect();
-      check(l.left >= 0 && l.right <= b.left && Math.abs(l.top + l.height / 2 - b.top - b.height / 2) <= 1, 'copy label stays paired with its button');
-    }
+    check(button.innerText === name, 'the copy target is visible inside the button');
+    const icon = button.querySelector('svg')!.getBoundingClientRect(), b = button.getBoundingClientRect();
+    check(icon.width > 0 && Math.abs(icon.top + icon.height / 2 - b.top - b.height / 2) <= 1, 'copy icon stays centered vertically');
   }
   check(question.bottom <= answer.top, 'record actions precede source selection and answer actions');
   for (const node of [...toolbar.querySelectorAll<HTMLElement>('button'), ...questionActions.querySelectorAll<HTMLElement>('button')]) {
@@ -123,8 +120,7 @@ async function run() {
   await checkLinks('#archive-link-cases .archive-answer', 0);
   await click(label(copy.questionCopyLink)); check(clipboard.at(-1)?.endsWith('/second'), 'conversation copy uses current attempt');
   await click(label(copy.questionOpenBrowser)); check(opened.at(-1)?.endsWith('/second'), 'browser action uses current attempt');
-  await click(label(copy.questionCopy)); check(clipboard.at(-1) === readingDetail.answers[1].answerMarkdown, 'copy icon keeps the complete current answer');
-  check(document.querySelector(label(copy.questionCopy))?.textContent === '', 'copy answer has no visible text');
+  await click(label(copy.questionCopy)); check(clipboard.at(-1) === readingDetail.answers[1].answerMarkdown, 'copy keeps the complete current answer');
   await click('.question-restore-split > button'); check(restored.at(-1) === 'a2', 'primary restores the current attempt');
   await click(label(copy.questionRestoreOptions));
   check(document.activeElement?.textContent === copy.questionRestoreAll, 'menu focuses its first action');

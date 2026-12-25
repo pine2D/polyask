@@ -74,6 +74,12 @@ app.whenReady().then(async () => {
     for (let i = 0; i < offset; i++) await key('Down');
     await key('Return');
   };
+  const checkTitle = async () => {
+    const clear = await js(`(()=>{const title=document.querySelector('.question-title').getBoundingClientRect();
+      const actions=document.querySelector('.question-card-actions').getBoundingClientRect();
+      return title.width>0 && actions.width>0 && title.bottom<=actions.top;})()`);
+    check(clear, `${scenario}: list actions must leave the last line of the question visible`);
+  };
   const open = async (locale = 'en', theme = 'light', width = 1100, zoom = 1) => {
     scenario = `${locale}-${theme}-${width}-${Math.round(zoom * 100)}`;
     win.webContents.setZoomFactor(1);
@@ -83,6 +89,7 @@ app.whenReady().then(async () => {
     await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     await until(`Math.abs(innerWidth-${width / zoom})<=1`, 'settled zoom viewport');
     await until('!!document.querySelector(".question-main")', 'history list');
+    await checkTitle();
     await click('.question-main');
     await until('!!document.querySelector(".markdown-preview")', 'saved answer');
   };
@@ -122,6 +129,18 @@ app.whenReady().then(async () => {
         const b=n.getBoundingClientRect(),s=n.querySelector('svg').getBoundingClientRect();
         return {dx:s.x+s.width/2-b.x-b.width/2,dy:s.y+s.height/2-b.y-b.height/2};})`);
       check(icons.length === 2 && icons.every(p=>Math.abs(p.dx)<.5&&Math.abs(p.dy)<.5), `${name}: menu icons are centered`);
+      const aligned = await js(`['.question-header','.question-prompt-actions','.question-answer-actions'].every(selector=>{
+        const boxes=[...document.querySelectorAll(selector+' button')].map(b=>b.getBoundingClientRect()).filter(r=>r.width);
+        return boxes.length>=2 && boxes.every(r=>r.height>=23.99 && Math.abs(r.height-boxes[0].height)<.5 &&
+          boxes.every(s=>r.bottom<=s.top || s.bottom<=r.top || Math.abs(r.top-s.top)<.5));
+      })`);
+      check(aligned, `${name}: history toolbar buttons must align on each line`);
+      const joined = await js(`(()=>{const [open,menu]=document.querySelectorAll('.question-restore-split button');
+        const left=getComputedStyle(open),right=getComputedStyle(menu);
+        return Math.abs(open.getBoundingClientRect().right-menu.getBoundingClientRect().left)<.1 &&
+          !parseFloat(left.borderRightWidth) && parseFloat(right.borderLeftWidth)>0 && left.boxShadow===right.boxShadow;})()`);
+      check(joined, `${name}: the restore button and menu meet without overlapping or an extra frame`);
+      if (measure.viewport >= 960) await checkTitle();
       await click('.question-prompt-actions .library-menu-trigger');
       const danger = await js(`(()=>{const node=document.querySelector('.library-action-menu button.danger');
         const s=getComputedStyle(node), r=node.getBoundingClientRect(), before=node.previousElementSibling.getBoundingClientRect();

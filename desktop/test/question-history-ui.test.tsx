@@ -10,14 +10,15 @@ import { questionFixture, questionAnswerFixture } from './question-fixtures';
 const copy = getCopy('zh-CN');
 const noop = () => {};
 const answerFixture = (id: string) => ({ ...questionAnswerFixture(id), capture: 'unknown' as const });
-test('the two history copy actions show their object names without opening a tooltip', async () => {
+test('each history copy button includes its visible object name and icon', async () => {
   const h = await mountDom(<QuestionHistoryReader detail={{ question: questionFixture(), answers: [] }} sites={[]}
     copy={copy} busy={false} onRestore={noop} onReask={noop} onDelete={noop} onAnnounce={noop} />);
   try {
     for (const name of [copy.questionCopy, copy.questionCopyPrompt]) {
       const button = h.document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
-      assert.equal(button.textContent, '', 'the established icon-only button remains');
-      assert.equal(button.parentElement!.textContent?.includes(name), true, 'a visible adjacent label identifies the copied object');
+      assert.equal(button.textContent, name, 'the visible label belongs to the click target');
+      assert.ok(button.querySelector('svg'));
+      assert.equal(button.disabled, name === copy.questionCopy, 'only the original can be copied without a saved answer');
     }
   } finally { await h.close(); }
 });

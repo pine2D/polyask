@@ -16,11 +16,15 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
         const keys=[...document.querySelectorAll('.command-results kbd')].filter(e=>e.textContent.trim());
         const visible=keys.filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
         const subtitle=document.querySelector('.command-subtitle'),list=document.querySelector('.command-results');
-        return {subtitleClipped:subtitle.scrollHeight>subtitle.clientHeight+1,subtitleBottom:subtitle.getBoundingClientRect().bottom,listTop:list.getBoundingClientRect().top,
+        const close=document.querySelector('.command-close'),tabs=document.querySelector('.command-view-tabs');
+        return {closeSize:close.offsetWidth,closeHeight:close.offsetHeight,tabsHeight:tabs.offsetHeight,
+          subtitleClipped:subtitle.scrollHeight>subtitle.clientHeight+1,subtitleBottom:subtitle.getBoundingClientRect().bottom,listTop:list.getBoundingClientRect().top,
           total:keys.length,visible:visible.length,overflow:[...document.querySelectorAll('.command-results > button')]
           .some(e=>e.scrollWidth>e.clientWidth+1),names:visible.map(e=>e.textContent)};
       })()`);
       assert.equal(result.total > 0, true);
+      assert.equal(result.closeSize === result.closeHeight && result.closeHeight >= 24, true, 'the close button stays square');
+      if (width >= 960) assert.equal(result.closeHeight, result.tabsHeight, 'single-line tabs and close button align');
       if (result.subtitleClipped || result.subtitleBottom > result.listTop + 1) await shot('shortcut-search-layout-failure');
       assert.equal(result.subtitleClipped, false, 'shortcut explanations retain their full height');
       assert.equal(result.subtitleBottom <= result.listTop + 1, true, 'shortcut explanations and the scrollable result list do not overlap');

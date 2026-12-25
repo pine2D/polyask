@@ -71,6 +71,9 @@ app.whenReady().then(async()=>{
     await snapshot(`${name}-history`);
     await js(`document.querySelector(\'[data-image-index="1"]\').focus()`);await key('Enter');
     await until('!!document.querySelector(".question-image-dialog")','zoom opens');
+    await check(`(()=>{const boxes=[...document.querySelectorAll('.question-image-controls button')].map(b=>b.getBoundingClientRect());
+      return boxes.length===3 && boxes.every(b=>b.height>=23.99 && Math.abs(b.top-boxes[0].top)<.5 && Math.abs(b.height-boxes[0].height)<.5)
+        && Math.abs(boxes[2].width-boxes[2].height)<.5;})()`,name+': viewer controls align and close is square');
     await check('document.querySelector(".question-image-dialog img").naturalWidth===640 && document.activeElement===document.querySelector(".question-image-close")','decoded portrait and close focus');
     await check('document.querySelector("#question-image-title").textContent.includes("2 / 4") && document.querySelector("#question-image-title").textContent.includes("second.png")','visible filename and sequence');
     await check('(()=>{const v=document.querySelector(".question-image-viewport"),i=v.querySelector("img").getBoundingClientRect();return i.width<=v.clientWidth+1&&i.height<=v.clientHeight+1;})()','fit contains the complete portrait');

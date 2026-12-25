@@ -105,11 +105,14 @@
 .workspace-actions > button.sync-schema::after,
 .workspace-actions > button.sync-offline::after { background: var(--warning); }
 
-/* Authentic Mac OS 9 HIG Default Push Button: double outer black bezel ring around raised Platinum face. */
 .primary-action {
-  position: relative; min-width: 84px; height: calc(var(--control-height) - 4px); margin-inline: 3px; padding: 0 9px;
+  position: relative; min-width: 84px; height: var(--control-height); margin-inline: 3px; padding: 0 9px;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   border: 1px solid var(--plat-ink); border-radius: 3px; font-weight: 700; transition: none;
+}
+/* Only the raised Platinum face needs clearance for the outer bezel. */
+@media not (forced-colors: active) {
+  :root:not([data-ui-material="flat"]) .primary-action { height: calc(var(--control-height) - 4px); }
 }
 .send {
   color: var(--plat-ink); background: var(--plat-g300);

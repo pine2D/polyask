@@ -107,17 +107,17 @@ button { cursor: default; }
   background: var(--plat-g300); box-shadow: var(--plat-strip-bevel);
 }
 .command-view-tabs { display: inline-flex; }
-.command-view-tabs button, .command-close {
-  min-height: 24px; padding: 0 10px; border: 1px solid var(--plat-ink); border-radius: 3px;
+.command-view-tabs button {
+  min-height: max(24px, var(--target-size)); padding: 0 10px; border: 1px solid var(--plat-ink); border-radius: 0;
   color: var(--text); background: var(--plat-g300); box-shadow: var(--plat-btn-bevel); font-weight: 700;
 }
-.command-view-tabs button + button { margin-left: -1px; border-radius: 0 3px 3px 0; }
-.command-view-tabs button:first-child:not(:only-child) { border-radius: 3px 0 0 3px; }
+.command-view-tabs button + button { margin-left: -1px; }
+.command-view-tabs button:first-child { border-radius: 3px 0 0 3px; }
+.command-view-tabs button:last-child { border-radius: 0 3px 3px 0; }
 .command-view-tabs button[aria-selected="true"],
-.command-view-tabs button:active, .command-close:active {
+.command-view-tabs button:active {
   color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: var(--plat-btn-bevel-pressed); z-index: 1;
 }
-.command-close { width: 24px; min-height: 24px; padding: 0; display: grid; place-items: center; }
 .command-search { padding: 8px 10px 6px; display: block; background: var(--plat-g400); }
 .command-search input { width: 100%; height: 30px; padding: 0 8px; background: var(--field); }
 .command-subtitle { margin: 0; padding: 8px 12px 6px; color: var(--muted); }
@@ -275,6 +275,9 @@ button { cursor: default; }
 .archive-status { padding: 2px 8px; overflow: hidden; border-top: 1px solid var(--plat-ink); color: var(--text); font-size: var(--font-meta); text-overflow: ellipsis; white-space: nowrap; background: var(--plat-g300); box-shadow: var(--plat-strip-bevel); }
 }
 
+/* Match the unlayered panel controls and keyboard focus rules. */
+.command-palette button.command-close { min-width: 24px; min-height: 24px; }
+.command-view-tabs button:focus-visible { outline-color: currentColor; outline-offset: -3px; }
 @media (max-width: 1400px) { .summary { display: none; } }
 @media (max-width: 600px) { .command-results > button { flex-wrap: wrap; } }
 @media (max-width: 860px) { .archive-compare-grid { grid-template-columns: 1fr; } }

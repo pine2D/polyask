@@ -68,6 +68,7 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     await shot('native-forced-colors');
     await win.loadFile(join(output, 'index.html'), { query: { surface: 'shell', sending: '1' } });
     await wait('!!document.querySelector(".cancel.primary-action")');
+    assert.equal(await run('document.querySelector(".cancel.primary-action").offsetHeight === document.querySelector(".prompt-composer").offsetHeight'), true, 'forced colors leave no space for an absent outer ring');
     assert.equal(await run('getComputedStyle(document.querySelector(".cancel.primary-action")).forcedColorAdjust'), 'auto', 'stop button must follow the system forced colors');
   } finally { win.webContents.debugger.detach(); }
   console.log('Native UI passed: three platform branches, cancel focus, Tab containment, IME Escape, focus restoration, reduced motion, forced colors.');

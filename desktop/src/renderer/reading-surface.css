@@ -1,4 +1,5 @@
 /* Shared Platinum reading bar & source strip across Archive and Question History. */
+.question-history, .markdown-preview { --reading-action-size: max(24px, var(--target-size)); }
 .reading-page {
   --reading-title-size: 16px;
   width: 100%; max-width: var(--reading-page-width); margin: 0 auto; padding: 12px var(--reading-page-inset) 44px;

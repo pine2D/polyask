@@ -55,9 +55,18 @@ async function value(win, text) {
 }
 async function run(win, locale, width) {
   const labels = await win.webContents.executeJavaScript('window.technicalReading.labels');
+  // The previous success message can still be visible while the Space key is in transit.
+  const copied = count => until(win, `window.technicalClipboard.calls===${count} &&
+    window.technicalClipboard.settled==='fulfilled' &&
+    document.querySelector('.markdown-code [role="status"]').textContent===${JSON.stringify(labels.copied)}`);
+  check(await win.webContents.executeJavaScript(`(()=>{
+    const button=document.querySelector('.markdown-code-actions button'), box=button.getBoundingClientRect();
+    const size=Math.max(24,parseFloat(getComputedStyle(button).getPropertyValue('--target-size')));
+    return Math.abs(box.width-size)<.5 && Math.abs(box.height-size)<.5;
+  })()`), 'the code copy button is square at the active density');
   await clipboard.writeText('before');
   await click(win, button(labels.copy));
-  await until(win, `document.querySelector('.markdown-code [role="status"]').textContent===${JSON.stringify(labels.copied)}`);
+  await copied(1);
   check(await clipboard.readText() === '\tconst x = "<script>";\n', 'system clipboard keeps tabs and trailing LF');
   const firstCopy = { input: lastInput, clipboard: await win.webContents.executeJavaScript('window.technicalClipboard') };
   check(await win.webContents.executeJavaScript("!document.querySelector('script:not([src])') && !!document.querySelector('pre code .code-keyword')"), 'code is automatically highlighted and remains inert');
@@ -66,7 +75,7 @@ async function run(win, locale, width) {
   await until(win, `document.activeElement?.getAttribute('aria-label')===${JSON.stringify(labels.copy)}`);
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });
-  await until(win, `document.querySelector('.markdown-code [role="status"]').textContent===${JSON.stringify(labels.copied)}`);
+  await copied(2);
   check(await clipboard.readText() === '\tconst x = "<script>";\n', 'copy icon supports native keyboard activation');
   await value(win, '$$\n\\frac{1}{2}\n$$');
   check(await win.webContents.executeJavaScript("!document.querySelector('math')"), 'formula begins as source');
@@ -88,7 +97,7 @@ async function run(win, locale, width) {
   }
   await value(win, '```future-language\nkeep **literal**\n```');
   await click(win, button(labels.copy));
-  await until(win, `document.querySelector('.markdown-code [role="status"]').textContent===${JSON.stringify(labels.copied)}`);
+  await copied(3);
   check(await clipboard.readText() === 'keep **literal**\n', 'unknown language is fully copyable');
   await value(win, 'Price $5 and $10. Escaped \\$x\\$. Inline `$x$`.');
   check(await win.webContents.executeJavaScript("!document.querySelector('.markdown-math') && document.querySelector('p').textContent==='Price $5 and $10. Escaped $x$. Inline $x$.'"), 'currency and literal code are not formulas');

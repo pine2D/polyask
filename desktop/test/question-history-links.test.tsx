@@ -34,14 +34,14 @@ test('history toolbar separates current-copy actions from question actions and k
       'question actions are rendered once in the record heading');
     assert.equal(dom.window.document.querySelectorAll('.question-answer .question-prompt-actions').length, 0,
       'answer actions do not repeat question actions');
-    assert.equal(button('Copy prompt').textContent, '', 'original-copy action uses an accessible icon');
+    assert.equal(button('Copy prompt').textContent, 'Copy prompt');
     assert.equal(button('Copy prompt').disabled, false);
     assert.equal(dom.window.document.querySelectorAll('.question-reader-actions').length, 1);
     assert.ok(button('Copy chat URL'), 'copy icon is present');
     assert.ok(button('Open chat in browser'));
     assert.equal(button('Copy chat URL').textContent, '');
     assert.equal(button('Copy chat URL').disabled, false);
-    assert.equal(button('Copy answer').textContent, '', 'copy answer is also an icon');
+    assert.equal(button('Copy answer').textContent, 'Copy answer');
     assert.equal(button('Copy answer').disabled, false);
     assert.equal(byText('Open in app').disabled, true);
     assert.equal(button('Open chats').disabled, true);
@@ -51,9 +51,9 @@ test('history toolbar separates current-copy actions from question actions and k
     assert.deepEqual(copied, ['https://www.kimi.com/chat/second']);
     assert.deepEqual(opened, copied);
     assert.deepEqual(restored, [], 'read-only actions do not restore site views');
-    await click(button('Copy prompt'));
+    await click(byText('Copy prompt'));
     assert.equal(copied.at(-1), detail.question.text, 'original-copy action preserves the complete question');
-    await click(button('Copy answer'));
+    await click(byText('Copy answer'));
     assert.equal(copied.at(-1), 'Saved answer a2');
     await render(false);
     await click(byText('Open in app'));

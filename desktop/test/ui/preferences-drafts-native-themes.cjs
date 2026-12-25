@@ -140,6 +140,8 @@ module.exports = async ({ services, database, preferences, handle, win, views, m
     assert.equal(await run('getComputedStyle(document.querySelector(".window-stripe")).visibility'), flat ? 'hidden' : 'visible');
     await captureScene(skin, 'workspace');
     if (flat) {
+      assert.equal(await run(`document.querySelector('.command-bar .primary-action').offsetHeight ===
+        document.querySelector('.command-bar .prompt-composer').offsetHeight`), true, skin + ': flat send button follows the control height');
       await checkPressed('.command-bar .send', '--on-accent');
       await checkPressed('.window-tbox:not(.is-close)', '--text');
     }

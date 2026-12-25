@@ -68,6 +68,8 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
   - 专注阅读合栏：`npm run test:unit -- test/library-focused-toolbar-interaction.check.ts`
   - 取消新卡与失败重试：`npm run test:unit -- test/library-recovery-interaction.check.ts`
   - Markdown 长链接与 Mermaid：`npm run test:unit -- test/markdown-reading-interaction.check.ts`
+  - 代码复制和公式预览：`npm run test:unit -- test/technical-reading-interaction.check.ts`。鼠标和空格键分别等待本次剪贴板写入完成，再核对制表符与末尾换行。
+  - 提问历史到结果库：`npm run test:unit -- test/history-to-library-interaction.check.ts`。检查顶栏和两排操作逐行对齐、打开菜单的分隔线、长标题避让、原问题完整复制及转存。改复制按钮时另点文字区域核对剪贴板，检查禁用、键盘和菜单回焦。
 
 ### 星标交互专项
 
