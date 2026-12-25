@@ -63,6 +63,7 @@ interface ArchiveWorkspaceProps {
   readonly synthesisCandidate: SynthesisCandidate | null;
   readonly synthesisSession?: SynthesisSession | null;
   readonly detailOverride?: React.ReactNode;
+  readonly onExitEditor?: () => void;
   readonly editorFocusOrigin?: string | null;
   readonly onSynthesize: () => void;
   readonly onFollowUp?: (host: string, excerpt?: ExactExcerpt) => void;
@@ -82,6 +83,20 @@ export function ArchiveWorkspace(props: ArchiveWorkspaceProps): React.JSX.Elemen
   const inlineActions = props.embedded && selected && !props.detailOverride && !mergedToolbar
     && (reader.state.view !== 'compare' || reader.state.comparisonContextExpanded);
   const pane = useRef<HTMLElement>(null);
+  const editing = !!props.detailOverride;
+  useEffect(() => {
+    if (!organizing && !editing) return;
+    // 点击标题、说明后焦点可能落在工作区本身。弹窗和菜单在捕获阶段先处理 Esc。
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (props.busy) return;
+      if (editing) props.onExitEditor?.();
+      else setOrganizing(false);
+    };
+    document.addEventListener('keydown', back);
+    return () => document.removeEventListener('keydown', back);
+  }, [editing, organizing, props.busy, props.onExitEditor]);
   const editorReturnScroll = useRef<number | null>(null);
   const rememberEditorScroll = () => { editorReturnScroll.current = pane.current?.scrollTop ?? null; };
   const capture = (withAnchor = false) => {
@@ -112,13 +127,14 @@ export function ArchiveWorkspace(props: ArchiveWorkspaceProps): React.JSX.Elemen
   useLayoutEffect(() => {
     const open = !!props.detailOverride, wasOpen = editorWasOpen.current;
     editorWasOpen.current = open;
-    if (!pane.current || !props.editorFocusOrigin) return;
-    if (open) {
+    if (!pane.current) return;
+    if (open && props.editorFocusOrigin) {
       pane.current.scrollTop = 0;
       pane.current.querySelector<HTMLElement>('.synthesis-workspace h2')?.focus({ preventScroll: true });
-    } else if (wasOpen) {
+    } else if (!open && wasOpen) {
       if (editorReturnScroll.current !== null) pane.current.scrollTop = editorReturnScroll.current;
       editorReturnScroll.current = null;
+      if (organizing || (document.activeElement !== document.body && document.activeElement !== pane.current.closest('.folder-workspace'))) return;
       const origins = [...pane.current.querySelectorAll<HTMLElement>('[data-archive-editor]')];
       const origin = origins.find(node => node.dataset.archiveEditor === props.editorFocusOrigin) ?? origins[0];
       origin?.focus({ preventScroll: true });

@@ -29,7 +29,6 @@
 .reading-page .reading-source-list > [aria-current=location] {
   text-decoration: underline; text-underline-offset: 2px;
 }
-.reading-page .reading-source-list > :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .reading-page .archive-answer-nav a[data-best=true]:not([aria-current=location]) { color: var(--text); background: var(--plat-g200); }
 .archive-answer-length, .archive-heading-length { display: inline-flex; align-items: center; flex-shrink: 0; font-family: var(--font-mono); font-size: 10px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; opacity: .82; }
 .archive-answer-length::after, .archive-heading-length::after { content: attr(data-length); }
@@ -72,5 +71,8 @@
 @media (forced-colors: active) {
   .reading-action { border-color: ButtonText; color: ButtonText; background: ButtonFace; box-shadow: none; }
   .reading-action:is(:disabled, [aria-disabled=true]) { color: GrayText; opacity: 1; }
-  .reading-action[aria-pressed=true], .reading-page .reading-source-list > :is([aria-current=location], [aria-pressed=true]) { border-color: Highlight; color: HighlightText; background: Highlight; box-shadow: none; }
+  .reading-action[aria-pressed=true] { border-color: Highlight; color: HighlightText; background: Highlight; box-shadow: none; }
+  .reading-page .reading-source-list > :is([aria-current=location], [aria-pressed=true]) {
+    border-color: Highlight; color: ButtonText; background: ButtonFace; box-shadow: none; text-decoration: underline;
+  }
 }

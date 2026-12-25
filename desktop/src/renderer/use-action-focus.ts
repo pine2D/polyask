@@ -39,9 +39,9 @@ export function useActionFocus(busy: boolean, resolveTarget: (target: HTMLElemen
     }
     restore();
   });
-  return (dialog?: 'file-dialog') => {
+  // 从确认框提交时，原始入口可以由调用者指定。
+  return (dialog?: 'file-dialog', target: Element | null = document.activeElement) => {
     pending.current?.stop(); pending.current = null;
-    const target = document.activeElement;
     if (!(target instanceof HTMLElement) || target === document.body) return (_restore: boolean) => {};
     const doc = target.ownerDocument, win = dialog ? null : doc.defaultView;
     const attempt: Attempt = { target, fileDialog: !!dialog, moved: false, stop: () => {

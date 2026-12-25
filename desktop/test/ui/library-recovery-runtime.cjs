@@ -3,7 +3,7 @@ const { writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { nativeReadingTools } = require('./comparison-native-tools.cjs');
 const { processBoundary } = require('./native-process-boundary.cjs');
-const output = process.argv[2];
+const [output, locale] = process.argv.slice(2);
 app.setPath('userData', join(output, 'profile'));
 app.on('window-all-closed', () => {});
 let win, tools;
@@ -25,7 +25,7 @@ app.whenReady().then(async () => {
   const open = async (mode, sample) => {
     state.scenario = `${sample.locale}-${sample.theme}-${sample.width}-${mode}`; state.step = 'load';
     nativeTheme.themeSource = sample.theme; win.setContentSize(sample.width, 900);
-    await win.loadFile(join(output, 'index.html'), { query: { locale: sample.locale, mode } });
+    await win.loadFile(join(output, '..', 'index.html'), { query: { locale: sample.locale, mode } });
     await until('!!window.recoveryFixture&&!!document.querySelector(".folder-workspace")', 'fixture');
     await js('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))');
     win.focus(); win.webContents.focus(); await until('document.hasFocus()', 'focused fixture');
@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
       writeFileSync(join(output, 'failures.json'), JSON.stringify(failures, null, 2));
     }
   };
-  for (const locale of ['en', 'zh-CN', 'zh-TW']) for (const theme of ['light', 'dark']) {
+  for (const theme of ['light', 'dark']) {
     const sample = { locale, theme, width: theme === 'light' ? 1440 : 960 };
     for (const mode of ['read', 'compare']) await run(async () => {
       await open(mode, sample);
@@ -74,7 +74,9 @@ app.whenReady().then(async () => {
       check(await js(`document.activeElement===document.querySelector(${JSON.stringify(origin)})`), 'source action has focus before native activation');
       await enter();
       await until('!!document.querySelector("[name=decision-title]")', 'new decision');
-      await click(await label('decisionCancel', "document.querySelector('.decision-detail-actions')"));
+      check(await js('document.activeElement.name==="decision-title"'), 'new card focuses title');
+      if (theme === 'dark') await key('Escape');
+      else await click(await label('decisionCancel', "document.querySelector('.decision-detail-actions')"));
       await click('.confirm-actions .primary');
       await until('!!document.querySelector(".archive-detail")&&!document.querySelector(".decision-workspace")', 'return to source');
       await settle();
@@ -91,6 +93,26 @@ app.whenReady().then(async () => {
         await click('.comparison-manual-entry'); await settle();
         const columns = await js('[...document.querySelectorAll(".archive-compare-column")].map(node=>node.scrollTop)');
         check(JSON.stringify(columns) === JSON.stringify(answerPositions), 'both answer positions survive worksheet and decision return');
+      } else {
+        if (locale === 'en') {
+          for (const [trigger, text] of [['.library-organize', '.archive-organization-panel h2'], ['[data-archive-editor=synthesis]', '.synthesis-summary']]) {
+            await activate(trigger); await click(text);
+            await key('Escape');
+            check(await js(`document.activeElement.matches('${trigger}')&&!document.querySelector('.archive-organization-panel:not([hidden]),.synthesis-workspace')&&window.recoveryFixture.counts.close===0`),
+              'Escape after clicking text closes only the current detail and restores its trigger');
+          }
+        }
+        await activate(origin);
+        await type('[name=decision-rationale]', 'Save this card to the library.');
+        await activate('.decision-detail-actions .library-primary');
+        await retry('.decision-detail-actions .library-primary', '.archive-status');
+        await enter(); await until('!!document.querySelector("[data-decision-edit]")', 'saved card in library');
+        await settle();
+        check(await js('document.activeElement.matches("[data-decision-edit]")'), 'new card retains focus after the library refresh');
+        await activate('[data-decision-edit]'); await until('document.activeElement.name==="decision-title"', 'edit saved card');
+        await key('Escape');
+        check(await js('document.activeElement.matches("[data-decision-edit]") && window.recoveryFixture.counts.close===0'),
+          'Escape from an unchanged card exits editing without closing the library');
       }
     });
     await run(async () => {
@@ -107,7 +129,8 @@ app.whenReady().then(async () => {
     await type('[name=folder-membership-name]', 'Reviewed folder');
     const labels = await js('({inner:document.querySelector(".folder-create-form button[type=button]").textContent,expected:window.recoveryFixture.copy.folderCancelCreate,outer:[...document.querySelectorAll(".folder-modal button")].filter(node=>node.textContent===window.recoveryFixture.copy.cancel).length})');
     check(labels.inner === labels.expected && labels.outer === 2, 'nested cancellation names');
-    await click('.folder-create-form button[type=button]');
+    if (theme === 'light') await click('.folder-create-form button[type=button]');
+    else await key('Escape');
     await until('!!document.querySelector(".folder-modal") && !document.querySelector(".folder-create-form")', 'cancel only new folder');
     check(await js('document.activeElement?.textContent===window.recoveryFixture.copy.folderNew'), 'cancel returns focus to new folder');
     await click(await label('folderNew', "document.querySelector('.folder-modal')"));
@@ -126,9 +149,12 @@ app.whenReady().then(async () => {
     check(await js('document.querySelector("[name=decision-rationale]").value==="Keep this rationale after failure."'), 'decision retained');
     finish('decision-focus'); await snapshot(`${state.scenario}-decision-failure`);
     await enter(); await until('!document.querySelector("[name=decision-title]")&&window.recoveryFixture.counts.decision===2', 'explicit decision retry');
+    check(await js('document.activeElement.matches("[data-decision-edit]")'), 'successful save returns to Edit');
+    await enter(); await enter();
+    check(await js('document.activeElement.name==="decision-title"&&window.recoveryFixture.counts.decision===2'), 'repeating Enter opens the title without saving');
     });
   }
-  await run(async () => {
+  if (locale === 'en') await run(async () => {
   const sample = { locale: 'en', theme: 'light', width: 1440 };
   await open('organization', sample); await click('.archive-metadata summary'); await type('[name=archive-note]', 'Keep newer focus.');
   await js('window.recoveryFixture.hold()'); await activate('.library-metadata-actions button[type=submit]');

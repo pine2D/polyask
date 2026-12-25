@@ -41,7 +41,14 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
   const busy = props.busy || working;
   const changed = selected !== null && props.sourceUpdatedAt !== undefined && selected.sourceUpdatedAt !== props.sourceUpdatedAt;
   const current = selected !== null && props.drafts.some(d => d.id === selected.id && d.updatedAt === selected.updatedAt);
-  useEffect(() => { if (confirmation) cancel.current?.focus(); }, [confirmation]);
+  const prior = useRef<typeof confirmation>(null);
+  useEffect(() => {
+    if (confirmation) cancel.current?.focus();
+    else if (prior.current && selected && document.activeElement === document.body) {
+      document.getElementById(region)?.querySelector<HTMLButtonElement>(`[data-draft-action=${prior.current}]`)?.focus();
+    }
+    prior.current = confirmation;
+  }, [confirmation]);
   useEffect(() => {
     runEpoch.current++; setSelected(null); setConfirmation(null); setMessage(''); setWorking(false);
     return () => { runEpoch.current++; };
@@ -68,14 +75,18 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
     {changed && <p role="status">{copy.draftSourceChanged}</p>}
     {!current && <p role="status">{copy.draftReviewChanged}</p>}
     {message && <p role="status">{message}</p>}
-    {confirmation ? <section className="draft-confirm" aria-label={confirmation === 'restore' ? copy.draftRestoreConfirm : copy.draftRemoveConfirm}>
+    {confirmation ? <section className="draft-confirm" onKeyDown={event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      event.preventDefault(); event.stopPropagation();
+      if (!busy) setConfirmation(null);
+    }} aria-label={confirmation === 'restore' ? copy.draftRestoreConfirm : copy.draftRemoveConfirm}>
       <p>{confirmation === 'restore' ? copy.draftRestoreConfirm : copy.draftRemoveConfirm}</p>
       {confirmation === 'remove' && <p>{copy.draftRemoveHint}</p>}
       <div className="confirm-actions"><button type="button" ref={cancel} disabled={busy} onClick={() => setConfirmation(null)}>{copy.draftKeepEditing}</button>
         <button type="button" className={confirmation === 'remove' ? 'primary danger' : 'primary'} disabled={busy || !current} onClick={() => void run(confirmation)}>{confirmation === 'restore' ? copy.draftRestore : copy.draftRemove}</button></div>
     </section> : <div className="draft-actions">
-      <button type="button" disabled={busy || !current} onClick={() => props.dirty || changed ? setConfirmation('restore') : void run('restore')}>{copy.draftRestore}</button>
-      <button type="button" disabled={busy || !current} onClick={() => setConfirmation('remove')}>{copy.draftRemove}</button>
+      <button type="button" data-draft-action="restore" disabled={busy || !current} onClick={() => props.dirty || changed ? setConfirmation('restore') : void run('restore')}>{copy.draftRestore}</button>
+      <button type="button" data-draft-action="remove" disabled={busy || !current} onClick={() => setConfirmation('remove')}>{copy.draftRemove}</button>
     </div>}
   </section>;
   const contents = <section className="draft-recovery" aria-label={copy.draftRecovery}>
@@ -104,5 +115,6 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
   const label = copy.draftRecoveryCount.replace('{count}', String(props.drafts.length));
   return <><button type="button" className="draft-trigger" data-draft-open data-draft-status={props.status} aria-label={label} aria-expanded={open} aria-haspopup="dialog" data-hint={label} title={status || label} disabled={busy} onClick={show}>{props.trigger ?? label}{props.trigger ? <DraftCopyBadge count={props.drafts.length} /> : null}</button>
     {status && <span className="sr-only" role="status">{status}</span>}
-    {open && createPortal(<FolderModal copy={copy as DesktopCopy} title={copy.draftRecovery} busy={!!busy} onCancel={close} closeLabel={copy.dialogClose}>{contents}</FolderModal>, document.body)}</>;
+    {open && createPortal(<FolderModal copy={copy as DesktopCopy} title={copy.draftRecovery} busy={!!busy} onCancel={close}
+      onEscape={confirmation ? () => setConfirmation(null) : close} closeLabel={copy.dialogClose}>{contents}</FolderModal>, document.body)}</>;
 }

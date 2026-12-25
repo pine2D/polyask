@@ -83,7 +83,8 @@ export function LibraryContentList<T extends FolderContentSummary>({ copy, local
         <button type="button" className="library-filter-toggle" aria-expanded={filtersOpen} aria-controls={panelId} disabled={disabled}
           onClick={() => setFiltersOpen(open => !open)}>{activeFilters ? formatCopy(labels.filtersActive, { count: activeFilters }) : labels.filters}<ChevronDownIcon /></button>
         <span>{formatCopy(copy.libraryItemCount, { count: current.total })}</span>
-        {filtered ? <button type="button" disabled={disabled} onClick={() => onChange({ query: '', tag: '', favorite: false, status: '' })}>{copy.libraryClearFilters}</button> : null}
+        {filtered ? <button type="button" data-action="library-clear-filters" disabled={disabled}
+          onClick={() => onChange({ query: '', tag: '', favorite: false, status: '' })}>{copy.libraryClearFilters}</button> : null}
         <button type="button" className="library-multi-toggle" data-action="library-multi-select" aria-pressed={selecting} disabled={unavailable && !selecting}
           onClick={() => { if (selecting) { setMulti(false); setKeys([]); } else setMulti(true); }}>{labels.multiSelect}</button>
       </div>
@@ -105,7 +106,10 @@ export function LibraryContentList<T extends FolderContentSummary>({ copy, local
         <div className="library-selection-summary" role="status">{formatCopy(labels.selected, { count: keys.length, total: current.total })}</div>
         <div className="library-selection-controls">
           <button type="button" data-action="library-select-page" disabled={unavailable || !current.items.length} onClick={() => setKeys(selectLibraryPage(keys, current.items))}>{labels.selectPage}</button>
-          <button type="button" data-action="library-clear-selection" disabled={unavailable || !keys.length} onClick={() => setKeys([])}>{labels.clearSelection}</button>
+          <button type="button" data-action="library-clear-selection" disabled={unavailable || !keys.length} onClick={event => {
+            event.currentTarget.closest('section')?.querySelector<HTMLButtonElement>('.library-multi-toggle')?.focus();
+            setKeys([]);
+          }}>{labels.clearSelection}</button>
         </div>
       </div>
     </div>

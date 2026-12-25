@@ -68,6 +68,16 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
       reports.push(result);
     }
   }
+  win.webContents.setZoomFactor(1.5);
+  win.setContentSize(1440, 820); await paint();
+  await run('document.querySelector(".settings-section-navigation [aria-current=location]").focus()');
+  win.setContentSize(960, 820);
+  await wait('document.activeElement.matches(".settings-category-select")');
+  win.setContentSize(1440, 820);
+  await wait('document.activeElement.matches(".settings-section-navigation [aria-current=location]")');
+  await run('document.querySelector(".settings-toolbar button").focus()');
+  win.setContentSize(960, 820); await paint();
+  assert.ok(await run('document.activeElement.matches(".settings-toolbar button")'), 'resize respects unrelated focus');
   win.webContents.setZoomFactor(1);
   for (const locale of ['zh-CN', 'zh-TW', 'en']) {
     win.setContentSize(1280, 900);

@@ -78,7 +78,7 @@ export function FolderMembershipDialog({ copy, target, targetTitle, folders, onC
     } catch { failed = true; setMessage(copy.folderFailed); }
     finally { finishFocus(failed); pending.current = false; setBusy(false); }
   };
-  return <FolderModal copy={copy} title={copy.folderMembership} busy={busy} onCancel={onCancel}>
+  return <FolderModal copy={copy} title={copy.folderMembership} busy={busy} onCancel={onCancel} onEscape={creating ? cancelCreate : onCancel}>
     <p className="folder-target-context">{formatCopy(target.kind === 'archive' ? copy.folderTargetResult : copy.folderTargetDecision, { title: targetTitle })}</p>
     <p>{copy.folderMembershipHint}</p>
     <input type="search" name="folder-membership-search" autoComplete="off" aria-label={copy.librarySearchFolders} placeholder={`${copy.librarySearchFolders}…`} value={query} disabled={busy} onChange={event => setQuery(event.target.value)} />

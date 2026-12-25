@@ -1,5 +1,6 @@
 import { MAX_MARKDOWN_RECORDS } from '../shared/markdown-export';
 import { formatCopy } from '../shared/copy';
+import { useActionFocus } from './use-action-focus';
 import { useMarkdownExport } from './use-markdown-export';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ArchiveRecord } from '../shared/archive';
@@ -14,6 +15,7 @@ import { LibraryContentList, libraryEmptyHint, libraryEmptyTitle } from './libra
 import { changeFolderFilters } from './library-filters';
 import { ArchiveIcon, CloseIcon, FocusIcon, BackIcon } from './icons';
 import { requestDecisionNavigation } from './decision-navigation';
+import { focusWhenHidden } from './focusable-controls';
 import { shell } from './shell-api';
 import { useLibraryReadingFocus, type LibraryReadingFocus } from './library-reading-focus';
 import { createLibrarySessionStore, type LibrarySessionStore } from './library-session';
@@ -189,13 +191,31 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
     }).catch(() => { if (active) reportLoadFailure(); });
     return () => { active = false; };
   }, [props.preferredId, props.navigationRevision]);
-  const change = (patch: Partial<FolderFilters>) => navigate(() => {
-    epoch.current++; filterChanged.current = true;
-    setLoadState(patch.query && lastResultFilters.current ? 'debouncing' : 'loading');
-    setFailure(current => current === 'load' ? null : current);
-    setFilters(current => changeFolderFilters(current, patch)); setNewSource(null);
-    if (!selected) setPane('list');
+  // 只有放行离开草稿后才交接焦点，取消确认仍回到原来的按钮。
+  const change = (patch: Partial<FolderFilters>) => {
+    const clear = document.activeElement?.matches('[data-action=library-clear-filters]');
+    navigate(() => {
+      if (clear) reading.root.current?.querySelector<HTMLInputElement>('[name=library-search]')?.focus();
+      epoch.current++; filterChanged.current = true;
+      setLoadState(patch.query && lastResultFilters.current ? 'debouncing' : 'loading');
+      setFailure(current => current === 'load' ? null : current);
+      setFilters(current => changeFolderFilters(current, patch)); setNewSource(null);
+      if (!selected) setPane('list');
+    });
+  };
+  const rememberPage = useActionFocus(loading, button => {
+    if (!button.matches(':disabled')) return button;
+    return loadFailed ? reading.root.current?.querySelector('.folder-content-list .archive-list button') ?? null
+      : button.closest('nav')?.querySelector<HTMLButtonElement>('[name=library-page]') ?? null;
   });
+  const changePage = (value: number) => {
+    const trigger = document.activeElement;
+    navigate(() => {
+      const finish = rememberPage(undefined, trigger);
+      setLoadState('loading'); setPage(value); listScroll.current = 0;
+      finish(true);
+    });
+  };
   const changeSort = (value: LibrarySort) => navigate(() => {
     filterChanged.current = true; setLoadState('loading'); setSort(value); listScroll.current = 0;
   });
@@ -230,7 +250,7 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
     starred({ kind: item.kind, record } as FolderContent);
   };
   const updateDecision = (record?: DecisionRecord) => {
-    if (newSource && record) setFilters({ folderId: '' });
+    if (newSource && record) { decisionReturn.saved(); setFilters({ folderId: '' }); }
     if (!record) { setFocused(false); setPane('list'); }
     setNewSource(null); setSelected(record ? { kind: 'decision', record } : null); refresh();
   };
@@ -266,7 +286,14 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
   const hiddenSelection = selectedKeys.filter(key => !visibleKeys.has(key)).length;
   const labels = getLibraryCopy(props.locale);
   return <LibraryRecordToolbar.Provider value={focused && !newSource && selected?.kind === 'archive' ? recordToolbar : null}>
-  <section ref={reading.root} tabIndex={-1} className="folder-workspace library" data-focused={focused} data-pane={pane} aria-label={copy.archiveTitle} aria-busy={busy}>
+  <section ref={reading.root} tabIndex={-1} className="folder-workspace library" data-focused={focused} data-pane={pane} aria-label={copy.archiveTitle} aria-busy={busy}
+    onBlur={event => {
+      if (event.target.closest('.folder-sidebar, .folder-back-navigation')) {
+        focusWhenHidden(event, '.folder-sidebar, .folder-back-navigation', '.folder-back-navigation',
+          '.folder-sidebar [aria-current=page]', '[name=library-folder-search]', '.library-focus', '.library-close');
+      } else focusWhenHidden(event, '.folder-content-list, .folder-detail, .folder-back-list, .library-focus',
+        '.folder-back-list', '[data-action=library-open-item][aria-current=true]', '[name=library-search]', '.library-focus', '.library-close');
+    }}>
     <header className="folder-toolbar">
       <strong><ArchiveIcon />{copy.archiveTitle}</strong>
       <span className="library-scope" title={folderName}>{folderName}</span>
@@ -297,7 +324,7 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
         serverPage={{ page, total }}
         failed={loadFailed} selectedKey={selected ? contentKey(selected) : null} onChange={change} onRetry={refresh}
         page={page} sort={sort} selectedKeys={selectedKeys} onSelectedKeysChange={setSelectedKeys}
-        onPageChange={value => navigate(() => { setLoadState('loading'); setPage(value); listScroll.current = 0; })} onSortChange={changeSort}
+        onPageChange={changePage} onSortChange={changeSort}
         listScroll={listScroll.current} onScroll={value => { listScroll.current = value; session.update({ listScroll: value }); }} disabled={busy}
         onSelect={item => {
           // Ask once, against the draft state at response time: a pre-read prompt would be answered again if the draft changed during the read.

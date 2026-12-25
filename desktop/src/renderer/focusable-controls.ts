@@ -29,6 +29,18 @@ function visible(node: HTMLElement): boolean {
   return true;
 }
 
+/** Chromium 在响应式布局隐藏当前区域时触发无接收方的 blur。只在这个交接点找替代入口。 */
+export function focusWhenHidden(event: React.FocusEvent<HTMLElement>, region: string, ...targets: string[]): void {
+  const { currentTarget: root, target, relatedTarget } = event;
+  if (relatedTarget || !root.isConnected || !target.ownerDocument.hasFocus()) return;
+  const from = target.closest<HTMLElement>(region);
+  if (!from?.isConnected || from.getClientRects().length || !root.contains(from)) return;
+  for (const selector of targets) {
+    const next = root.querySelector<HTMLElement>(selector);
+    if (next && !next.matches(':disabled') && visible(next)) { next.focus(); return; }
+  }
+}
+
 /** Visible controls in sequential keyboard order, for local focus circles. */
 export function focusableControls(root: HTMLElement): HTMLElement[] {
   if (!root.isConnected) return [];

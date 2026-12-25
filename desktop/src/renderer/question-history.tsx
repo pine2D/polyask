@@ -99,7 +99,13 @@ export function QuestionHistory({ open, active = true, copy, sites, draft, draft
   useEffect(() => shell.onQuestionAttachmentSaveFailed?.(() => announce(copy.questionOriginalSaveFailed)), [copy, announce]);
   useEffect(() => shell.onQuestionSaveFailed(() => announce(copy.questionSaveFailed)), [copy, announce]);
   useEffect(() => {
-    const resize = () => { setNarrow(window.innerWidth < QUESTION_PANEL_BREAKPOINT); setSplitReading(window.innerWidth >= 960); };
+    const resize = () => {
+      const split = window.innerWidth >= 960, focus = document.activeElement;
+      if (!split && document.hasFocus() && panel.current?.contains(focus) && focus?.closest('.question-browser, .question-focus')) {
+        panel.current.querySelector<HTMLButtonElement>('.question-back')?.focus();
+      }
+      setNarrow(window.innerWidth < QUESTION_PANEL_BREAKPOINT); setSplitReading(split);
+    };
     window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize);
   }, []);
   useEffect(() => {

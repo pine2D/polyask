@@ -32,6 +32,7 @@ import { syncNeedsReauthorization, syncOverview } from "./sync-overview";
 import { shell } from "./shell-api";
 import { SettingsImageSync } from "./settings-image-sync";
 import { useSettingsSectionNavigation } from "./settings-section-navigation";
+import { focusWhenHidden } from "./focusable-controls";
 import { SettingsCategoryPanel } from './settings-category-panel';
 import { SETTINGS_CATEGORIES, settingsCategoryLabels, resolveSettingsTarget, type SettingsCategory, type SettingsTarget, type SettingsNavigationTarget } from './settings-categories';
 import { NotificationSettings } from './notification-settings';
@@ -236,7 +237,9 @@ export function SettingsWorkspace(props: SettingsWorkspaceProps): React.JSX.Elem
         <button className="panel-close" type="button" title={props.copy.closeSettings} aria-label={props.copy.closeSettings} disabled={closeLocked} onClick={props.onClose}><CloseIcon /></button>
       </header>
       <div className="settings-body">
-        <nav className="settings-section-navigation" aria-label={props.copy.settingsSectionNavigation}>
+        <nav className="settings-section-navigation" aria-label={props.copy.settingsSectionNavigation}
+          onBlur={event => focusWhenHidden(event, '.settings-section-scroller, .settings-category-select',
+            '.settings-category-select', 'button[aria-current=location]')}>
           <div className="settings-section-scroller">{SETTINGS_CATEGORIES.map(category => <button type="button" key={category} data-settings-section={category}
             aria-controls={`settings-category-${category}`} aria-current={currentSection === category ? 'location' : undefined}
             disabled={closeLocked} onClick={() => navigateSection({ category })}>{labels[category]}</button>)}</div>

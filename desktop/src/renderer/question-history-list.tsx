@@ -35,9 +35,22 @@ export function QuestionHistoryList({ items, copy, busy, locale = 'en', currentI
         </button></div>
         <div className="question-card-actions">
           {onFavorite && <StarButton copy={copy} title={q.text} starred={!!q.favorite} disabled={busy} onChange={() => onFavorite(q.id, !q.favorite)} />}
-          <details className="question-menu"><summary aria-label={`${copy.questionMenu}: ${q.text}`}><MoreIcon /></summary><div>
-            <button type="button" className="question-restore" aria-disabled={busy || !canRestore} data-hint={restoreHint} onClick={busy || !canRestore ? undefined : event => { event?.currentTarget.closest('details')?.removeAttribute('open'); onRestore(q.id); }}>{copy.questionRestore}</button>
-            <button type="button" disabled={busy || !q.savedSites} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); onExport?.(q.id); }}>{copy.markdownWhole}</button>
+          <details className="question-menu" name="question-actions" onToggle={event => {
+            const menu = event.currentTarget;
+            if (menu.open) menu.querySelector('div')?.scrollIntoView({ block: 'nearest' });
+          }} onBlur={event => {
+            if (event.currentTarget.ownerDocument.hasFocus() && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}>
+          <summary aria-label={`${copy.questionMenu}: ${q.text}`}><MoreIcon /></summary><div onMouseDown={event => {
+            if (!(event.target as Element).closest('button:not(:disabled)')) event.preventDefault();
+          }} onClickCapture={event => {
+            if (!(event.target as Element).closest('button:not(:disabled,[aria-disabled=true])')) return;
+            const menu = event.currentTarget.closest('details')!;
+            menu.querySelector('summary')?.focus();
+            menu.open = false;
+          }}>
+            <button type="button" className="question-restore" aria-disabled={busy || !canRestore} data-hint={restoreHint} onClick={busy || !canRestore ? undefined : () => onRestore(q.id)}>{copy.questionRestore}</button>
+            <button type="button" disabled={busy || !q.savedSites} onClick={() => onExport?.(q.id)}>{copy.markdownWhole}</button>
             <button type="button" disabled={busy} onClick={() => onReask(q.id, q.text, q.inputImageCount)}>{copy.questionReask}</button>
             <button type="button" disabled={busy} onClick={() => onDelete(q.id)}>{copy.questionDelete}</button>
           </div></details>

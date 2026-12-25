@@ -173,7 +173,7 @@ test("Platinum Gray Variation stays purple-free and locks atomic icon-only butto
   assert.match(widgets, /:is\(#root, body\) :is\([\s\S]*button\.question-icon-action[\s\S]*button\.library-menu-trigger[\s\S]*button\.markdown-link-details[\s\S]*\.question-menu > summary[\s\S]*\)\s*\{[^}]*padding:\s*0;[^}]*place-items:\s*center;/);
 
   const historyList = renderer("question-history-list.tsx");
-  assert.match(historyList, /<details className="question-menu"><summary[^>]*><MoreIcon \/><\/summary>/);
+  assert.match(historyList, /<details className="question-menu" name="question-actions"[^<]*<summary[^>]*><MoreIcon \/><\/summary>/);
   assert.doesNotMatch(historyList, /···/);
 });
 

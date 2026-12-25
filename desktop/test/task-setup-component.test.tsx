@@ -51,9 +51,11 @@ test('real native-cover transition snapshots image intent after acquisition and 
     const preview=h.document.querySelector<HTMLTextAreaElement>('[name=task-preview]')!.value;
     assert.equal(preview,'Review {{literal}} $1\n\nCriteria\nMy custom dimensions\n\nOutput format\nMy custom output');
     assert.equal(h.document.querySelector('[data-task-scope]')!.textContent,'Claude · Kimi');
-    await h.click(h.document.querySelector('[data-task-apply]')!);
+    const apply = h.document.querySelector<HTMLButtonElement>('[data-task-apply]')!;
+    apply.focus(); await h.click(apply);
     assert.equal(prompt,'Original draft');assert.equal(selections.length,0);
     await h.click(h.document.querySelector('.confirm-actions button:not(.primary)')!);
+    assert.equal(h.document.activeElement===apply,true,'cancel returns to the original apply button');
     assert.equal(h.document.querySelector<HTMLTextAreaElement>('[name=task-output]')!.value,'My custom output');
     await h.click(h.document.querySelector('[data-task-apply]')!);
     await h.click(h.document.querySelector('.confirm-actions .primary')!);

@@ -1,4 +1,46 @@
-exports.checkReadingWorkspace = async ({ open, run, click, key, wait, shot, check, flows }) => {
+exports.checkReadingWorkspace = async ({ open, run, click, key, wait, shot, check, flows, win }) => {
+  for (const surface of ['history', 'library']) {
+    await open(surface, 'zh-CN', 'light', 960, 680, 1.5);
+    await run(`window.sources = [...document.querySelector('.reading-source-list').children];
+      window.chosen = () => sources.findIndex(n => n.matches('[aria-current=location],[aria-pressed=true]'));
+      window.startSource = chosen(); sources[0].focus()`);
+    check(await run('sources.length === 9 && startSource >= 0'), surface + ': nine sites and a current answer');
+    for (let i = 1; i < 9; i++) {
+      await key('Tab');
+      check(await run(`(() => { const n=sources[${i}], r=n.getBoundingClientRect(), p=n.parentElement.getBoundingClientRect();
+        return document.activeElement===n && chosen()===startSource && r.left>=p.left-1 && r.right<=p.right+1;
+      })()`), surface + ': Tab fully reveals site ' + (i + 1) + ' without changing the answer');
+    }
+  }
+  const devtools = win.webContents.debugger;
+  devtools.attach('1.3');
+  try {
+    await devtools.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+    for (const surface of ['history', 'library']) {
+      await open(surface, 'en', 'light', 1440, 840);
+      await run('document.querySelector(".reading-source-list > :is([aria-current=location],[aria-pressed=true])").focus()');
+      await key('Tab'); await key('Tab', ['shift']);
+      check(await run(`(() => { const el=document.activeElement, s=getComputedStyle(el);
+        return matchMedia('(forced-colors: active)').matches && el.matches('.reading-source-list > :is([aria-current=location],[aria-pressed=true]):focus-visible')
+          && s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2 && s.outlineColor !== s.backgroundColor;
+      })()`), surface + ': selected source has a visible high contrast focus ring');
+      if (surface === 'library') {
+        await run('document.querySelector(".folder-sidebar [aria-current=page]").focus()');
+        win.setContentSize(1150, 840);
+        await wait('document.activeElement.matches(".folder-back-navigation")');
+        win.setContentSize(1440, 840);
+        await wait('document.activeElement.matches(".folder-sidebar [aria-current=page]")');
+      } else {
+        for (const origin of ['.question-focus', '.question-main']) {
+          await run(`document.querySelector('${origin}').focus()`);
+          win.setContentSize(900, 840);
+          await wait('document.activeElement.matches(".question-back")');
+          win.setContentSize(1440, 840);
+          await wait('!!document.querySelector(".question-focus")');
+        }
+      }
+    }
+  } finally { devtools.detach(); }
   await open('history', 'zh-CN', 'light', 1280, 800);
   const content = await run(`(() => { const p=document.querySelector('.markdown-preview > p').getBoundingClientRect(), table=document.querySelector('.markdown-table').getBoundingClientRect(), code=document.querySelector('.markdown-code').getBoundingClientRect();
     return {paragraph:p.width,table:table.width,code:code.width,highlight:!!document.querySelector('.code-keyword'),copyIcon:!!document.querySelector('.markdown-code-actions button svg'),actions:document.querySelectorAll('.markdown-code-actions button').length}; })()`);
@@ -10,6 +52,12 @@ exports.checkReadingWorkspace = async ({ open, run, click, key, wait, shot, chec
   await click('[data-question-id="q0"] .question-menu summary');
   check(await run('document.querySelector("[data-question-id=q0] .question-menu").open && document.querySelector("[data-question-id=q0] .question-restore").getAttribute("aria-disabled") === "true"'), 'history: restore stays reachable in the row menu and explains missing conversation links');
   await click('[data-question-id="q0"] .question-menu summary');
+  await run('window.lastMenu=document.querySelector(".question-list li:last-child .question-menu"); lastMenu.querySelector("summary").focus()');
+  await key('Space');
+  check(await run(`lastMenu.open && lastMenu.querySelector('div').getBoundingClientRect().bottom<=lastMenu.closest('.question-scroll').getBoundingClientRect().bottom+1`), 'history: last menu clears the scroll edge');
+  await run('lastMenu.querySelector("button:last-child").focus()'); await key('Space');
+  await wait('!!document.querySelector(".confirm-dialog")'); await key('Escape');
+  check(await run('!lastMenu.open && document.activeElement===lastMenu.querySelector("summary")'), 'history: cancel returns to the closed row menu');
   const geometry = await run(`(() => { const list=document.querySelector('.question-browser').getBoundingClientRect(), reader=document.querySelector('.question-reader').getBoundingClientRect();
     return {width:list.width, right:list.right, readerLeft:reader.left, current:document.querySelector('.question-main[aria-current=true]')?.closest('[data-question-id]').dataset.questionId}; })()`);
   check(geometry.width >= 240 && geometry.width <= 320 && geometry.readerLeft >= geometry.right - 1 && geometry.current === 'q0', 'history: selected record and reader form a usable split view');

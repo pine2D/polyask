@@ -50,7 +50,7 @@ app.whenReady().then(async () => {
   try {
     await require('./reading-grid-check.cjs').checkReadingGrid({open,run,click,wait,shot,paint,check,flows,win});
     if (!process.argv.includes('--grid-only')) {
-    await require('./reading-workspace-check.cjs').checkReadingWorkspace({open,run,click,key,wait,shot,check,flows});
+    await require('./reading-workspace-check.cjs').checkReadingWorkspace({open,run,click,key,wait,shot,check,flows,win});
     if (!process.argv.includes('--workspace-only')) {
     if (!process.argv.includes('--flows-only')) for (const locale of ['zh-CN', 'zh-TW', 'en']) for (const surface of ['library', 'history']) for (const theme of ['light', 'dark']) {
       for (const [size, width, height, zoom] of [['wide',1600,1000,1],['normal',1280,800,1],['narrow',960,720,1],['zoom150',1280,800,1.5]]) {

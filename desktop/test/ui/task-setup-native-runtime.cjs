@@ -53,18 +53,22 @@ app.whenReady().then(async()=>{
     const geometry=await js(`(()=>{const n=document.querySelector('.task-setup');return {width:n.clientWidth,scroll:n.scrollWidth,body:document.body.scrollWidth,viewport:innerWidth};})()`);
     check(geometry.scroll<=geometry.width+1&&geometry.body<=geometry.viewport+1,'no horizontal overflow');
     writeFileSync(join(output,`${locale}-${width}-preview.png`),(await win.capturePage()).toPNG());
+    const position=await js("window.setupBody=document.querySelector('.task-setup-body');setupBody.scrollTop=180;setupBody.scrollTop");
     await click('[data-task-apply]');await until('!!document.querySelector(".confirm-actions")','confirm before mutations');
     check(await js("window.taskNative.snapshot().prompt==='Synthetic current draft'"),'preview does not modify draft');
-    await key('Escape');await until('!!document.querySelector(".task-setup")','cancel confirmation returns');
+    await key('Escape');await until('!document.querySelector(".confirm-actions")&&!!document.querySelector(".task-setup")','cancel confirmation returns');
+    check(await js(`document.activeElement.matches('[data-task-apply]')&&setupBody===document.querySelector('.task-setup-body')&&setupBody.scrollTop===${position}`), 'cancel restores trigger and editor scroll');
     check(await js("document.querySelector('[name=task-output]').value==='Custom output 保留自订内容'"),'confirmation cancellation retains setup edits');
     await js("window.taskNative.configure('tier')");await confirm();
     await until("window.taskNative.snapshot().error==='failed'",'tier failure displayed');
+    check(await js("document.activeElement.matches('[data-task-apply]')"),'failed apply returns to trigger');
     check(await js("window.taskNative.snapshot().prompt==='Synthetic current draft'&&window.taskNative.snapshot().images===1&&!window.taskNative.snapshot().lock"),'partial failure keeps draft and images and unlocks');
     if(locale==='zh-CN'&&width===480){await js("document.querySelector('[role=alert]').scrollIntoView({block:'center'})");await pause(50);writeFileSync(join(output,'failure-feedback-zh-CN-480.png'),(await win.capturePage()).toPNG());}
     await js("window.taskNative.configure('',350)");await confirm();
     await until('window.taskNative.snapshot().pending','delayed ACK starts');
     await type('[name=task-output]','Newer output survives late ACK');
     await until('!window.taskNative.snapshot().pending','delayed ACK settles');
+    check(await js("document.activeElement.name==='task-output'"),'late reply leaves focus in the edited field');
     check(await js("window.taskNative.snapshot().prompt==='Synthetic current draft'&&document.querySelector('[name=task-output]').value==='Newer output survives late ACK'"),'late ACK does not overwrite newer editing');
     await js("window.taskNative.configure('')");await confirm();
     await until('!window.taskNative.snapshot().open','explicit application closes');

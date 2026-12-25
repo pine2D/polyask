@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { DesktopCopy } from '../shared/copy';
 import type { SiteDefinition } from '../shared/contracts';
 import type { PromptTemplate } from '../shared/prompt-library';
@@ -32,7 +32,13 @@ export function TaskSetup({setup,copy,sites,templates,groups}: {
   const base = template?.text ?? text;
   const preview = taskSetupPrompt(base,variables,dimensions,output,{dimensions:copy.taskSetupDimensions,output:copy.taskSetupOutput},!!template);
   const scope = group?.sites ?? session.sites;
-  const apply = (plan: TaskSetupPlan) => setup.apply(plan);
+  const applyButton = useRef<HTMLButtonElement>(null);
+  const returnToApply = useRef(false);
+  useLayoutEffect(() => {
+    if (confirmation || setup.pending || !returnToApply.current) return;
+    returnToApply.current = false;
+    if (document.activeElement === document.body) applyButton.current?.focus({ preventScroll: true });
+  }, [confirmation, setup.pending, setup.error]);
   const choosePreset = (value: TaskPreset) => {
     setup.edit(); setPreset(value);
     const values = value === 'compare' ? [copy.taskSetupCompareDimensions,copy.taskSetupCompareOutput]
@@ -43,10 +49,7 @@ export function TaskSetup({setup,copy,sites,templates,groups}: {
       setText(value === 'compare' ? copy.taskSetupComparePrompt : value === 'verify' ? copy.taskSetupVerifyPrompt : copy.taskSetupRevisePrompt);
     }
   };
-  if (confirmation) return <ConfirmDialog copy={copy} title={copy.taskSetupApply} message={copy.taskSetupConfirm}
-    confirmLabel={copy.taskSetupApply} cancelLabel={copy.draftKeepEditing}
-    onCancel={()=>setConfirmation(null)} onConfirm={()=>{setConfirmation(null); void apply(confirmation);}}/>;
-  return <FolderModal copy={copy} title={copy.taskSetup} busy={false} onCancel={setup.close} className="task-setup">
+  return <><FolderModal suspended={!!confirmation} copy={copy} title={copy.taskSetup} busy={false} onCancel={setup.close} className="task-setup">
     <p className="task-setup-intro">{copy.taskSetupHint}</p>
     <div className="task-setup-body" aria-busy={setup.pending}>
     <div className="task-setup-editor">
@@ -91,10 +94,14 @@ export function TaskSetup({setup,copy,sites,templates,groups}: {
       {setup.error ? <p className="task-setup-error" role="alert">{setup.error === 'stale' ? copy.taskSetupStale : copy.taskSetupFailed}</p> : null}
       {preview === null ? <p className="task-setup-invalid" role="status">{copy.templateInvalid}</p> : null}
       <div className="task-setup-footer-actions"><p>{copy.taskSetupApplyHint}</p>
-      <button type="button" className="primary" data-task-apply disabled={setup.pending || preview === null || !scope.length} onClick={()=>{
+      <button type="button" className="primary" ref={applyButton} data-task-apply disabled={setup.pending || preview === null || !scope.length} onClick={()=>{
       if (preview === null) return;
       const plan = {text:preview,sites:scope,tier,template,group};
-      if (session.prompt.trim() || session.imageCount) setConfirmation(plan); else void apply(plan);
+      returnToApply.current = true;
+      if (session.prompt.trim() || session.imageCount) setConfirmation(plan); else void setup.apply(plan);
     }}>{setup.pending ? copy.taskSetupApplying : copy.taskSetupApply}</button></div></footer>
-  </FolderModal>;
+  </FolderModal>
+  {confirmation && <ConfirmDialog copy={copy} title={copy.taskSetupApply} message={copy.taskSetupConfirm}
+    confirmLabel={copy.taskSetupApply} cancelLabel={copy.draftKeepEditing}
+    onCancel={()=>setConfirmation(null)} onConfirm={()=>{setConfirmation(null); void setup.apply(confirmation);}}/>}</>;
 }

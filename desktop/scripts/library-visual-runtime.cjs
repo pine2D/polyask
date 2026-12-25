@@ -216,6 +216,7 @@ app.whenReady().then(async () => {
   await shot('decision-reading');
   await click('.library-decision-actions > button:nth-of-type(2)');
   await wait('!!document.querySelector("[name=decision-title]")');
+  assert.equal(await run('document.activeElement.name'), 'decision-title');
   await fill('[name=decision-conclusion]', '保留草稿，明确保存。');
   await click('.decision-meta .library-select'); await key('Down'); await key('Return');
   await shot('decision-editing');
@@ -225,6 +226,7 @@ app.whenReady().then(async () => {
   assert.equal(await run('document.querySelector("[name=decision-conclusion]").value'), '保留草稿，明确保存。');
   await click('.library-decision-actions .library-primary');
   await wait('!document.querySelector("[name=decision-title]")');
+  assert.ok(await run('document.activeElement.matches("[data-decision-edit]")'), 'immediate save returns to Edit');
   // Folder dialog keeps the selection when its search hides checked rows.
   await click('.library-decision-actions > button:nth-of-type(1)');
   await wait('!!document.querySelector(".folder-checkboxes input")');

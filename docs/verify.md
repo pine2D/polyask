@@ -61,6 +61,8 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 
 ## 结果库视觉与交互回归
 
+键盘专项在 `desktop/` 运行 `npm run test:unit -- test/library-recovery-interaction.check.ts test/library-scale-interaction.check.ts test/task-setup-native.check.ts`。核对千条记录翻页、决策卡编辑保存、连按回车、点击非控件后 Esc、归类窗口内取消和任务确认回退。通过 `node scripts/test-safe.mjs command node scripts/reading-experience-native.mjs --workspace-only` 检查来源条、高对比度焦点、宽窄窗往返和历史末行菜单。Linux 需要显示服务或 Xvfb。
+
 在 `desktop/` 运行 `xvfb-run -a -s '-screen 0 1920x1200x24' npm run test:library-ui`。构建生产 `ArchiveSurface` + `test/ui/library-fixture.tsx`，临时 profile、禁网，输出截图与 `report.json`：
 
 - 覆盖三语 × 明暗 × 960/1280/1600px 布局、表格无障碍、长提问两行折叠与锚点保持、对比双栏/窄详情自动展开/同屏证据槽、粘性来源导航定位与标最佳零重排、长标题两行裁切、只读报错与六条空态路径、三态徽章对比度与色觉/高对比/强制颜色模拟、文件夹新建/重命名 IME `229`/`isComposing` 保护、4000 码点备注边界及 150%/200% 缩放。

@@ -230,7 +230,8 @@
 
 @media (forced-colors: active) {
   .settings-section-navigation button { color: ButtonText; border-color: ButtonText; }
-  .settings-section-navigation button[aria-current=location] { color: ButtonText; border-color: Highlight; outline: 1px solid Highlight; outline-offset: -3px; box-shadow: none; }
+  .settings-section-navigation button[aria-current=location] { color: ButtonText; border-color: Highlight; box-shadow: none; }
+  .settings-section-navigation button[aria-current=location]:not(:focus-visible) { outline: 1px dashed Highlight; outline-offset: -3px; }
   .settings-section-navigation button:disabled { color: GrayText; border-color: GrayText; }
   .settings-section-navigation button:focus-visible { outline-color: Highlight; }
   .settings-card .settings-control, .danger-zone input, .sync-stage-list li { border-color: ButtonText; box-shadow: none; }

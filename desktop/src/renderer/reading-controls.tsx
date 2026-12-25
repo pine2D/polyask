@@ -27,18 +27,24 @@ export function ReadingNavigation({ children, className = '', activeSource, navi
   }, []);
   useLayoutEffect(() => {
     const list = root.current?.querySelector<HTMLElement>('.reading-source-list');
-    const current = list?.querySelector<HTMLElement>('[aria-current="location"], [aria-pressed="true"]');
-    if (!list || !current) return;
+    if (!list) return;
     // 只调整来源条自身的横向位置，不移动正文、焦点或页面滚动。
     const reveal = () => {
-      const viewport = list.getBoundingClientRect(), item = current.getBoundingClientRect();
+      const target = list.querySelector<HTMLElement>(':scope > :focus-visible') ??
+        list.querySelector<HTMLElement>('[aria-current="location"], [aria-pressed="true"]');
+      if (!target) return;
+      const viewport = list.getBoundingClientRect(), item = target.getBoundingClientRect();
       if (item.left < viewport.left) list.scrollLeft += item.left - viewport.left;
       else if (item.right > viewport.right) list.scrollLeft += item.right - viewport.right;
     };
     reveal();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reveal) : null;
+    const onFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) reveal();
+    };
+    list.addEventListener('focusin', onFocus);
     observer?.observe(list);
-    return () => observer?.disconnect();
+    return () => { observer?.disconnect(); list.removeEventListener('focusin', onFocus); };
   }, [activeSource]);
   return <div ref={root} className={`reading-navigation ${className}`}>{children}</div>;
 }

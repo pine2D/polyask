@@ -8,14 +8,19 @@ interface Position {
   readonly scrolls: readonly ({ top: number; left: number } | null)[];
 }
 
-// 只在取消当前新卡时消费，DOM 位置仅用于同一来源重挂，不写入持久化或同步。
+// 新卡保存后聚焦新卡，取消时只恢复同一来源的 DOM 位置，不写入持久化或同步。
 export function useDecisionReturn(root: RefObject<HTMLElement | null>, creating: boolean, identity: string | null, session: LibrarySessionStore) {
-  const saved = useRef<Position | null>(null), returning = useRef(false);
+  const saved = useRef<Position | null>(null), returning = useRef<'source' | 'saved' | null>(null);
   useLayoutEffect(() => {
     if (creating || !returning.current) return;
-    returning.current = false;
+    const destination = returning.current;
+    returning.current = null;
     const position = saved.current, detail = root.current?.querySelector<HTMLElement>('.folder-detail');
     saved.current = null;
+    if (destination === 'saved') {
+      if (document.activeElement === document.body) detail?.querySelector<HTMLButtonElement>('[data-decision-edit]')?.focus();
+      return;
+    }
     if (!position || !detail || position.identity !== identity) return;
     detail.querySelectorAll<HTMLDetailsElement>('details[data-library-return]').forEach(node => {
       const value = position.details.find(value => value.key === node.dataset.libraryReturn);
@@ -46,6 +51,7 @@ export function useDecisionReturn(root: RefObject<HTMLElement | null>, creating:
           ...(reader.view === 'compare' ? { leftScroll: positions[1]?.top ?? reader.leftScroll, rightScroll: positions[2]?.top ?? reader.rightScroll } : {}) } });
       }
     },
-    restore: () => { returning.current = true; }
+    restore: () => { returning.current = 'source'; },
+    saved: () => { returning.current = 'saved'; }
   };
 }

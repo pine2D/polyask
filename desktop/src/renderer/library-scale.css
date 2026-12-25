@@ -10,7 +10,7 @@
 }
 .library :is(.library-selection-controls, .library-bulk-actions, .library-bulk-result, .library-pagination) button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .library :is(.library-selection-controls, .library-bulk-actions, .library-bulk-result, .library-pagination) button:disabled { color: var(--muted); opacity: .48; box-shadow: none; }
-.library-selection-controls button { min-height: 22px; padding: 2px 7px; }
+.library-selection-controls button { min-height: 24px; padding: 2px 7px; }
 .library-content-row {
   display: flex; align-items: flex-start; gap: 2px;
   border-bottom: 1px solid var(--plat-g200); border-radius: 0; margin-bottom: 0;
@@ -30,17 +30,17 @@
   padding: 5px 8px; border-top: 1px solid var(--plat-ink); background: var(--plat-g300); box-shadow: var(--plat-strip-bevel); color: var(--text);
 }
 .library-pagination > div { display: flex; align-items: center; gap: 4px; }
-.library-pagination button { min-width: 24px; min-height: 22px; height: 22px; padding: 0 5px; }
-.library .library-pagination .library-select { min-width: 68px; min-height: 22px; height: 22px; padding: 0 22px 0 6px; }
+.library-pagination button { min-width: 24px; min-height: 24px; height: 24px; padding: 0 5px; }
+.library .library-pagination .library-select { min-width: 68px; height: 24px; padding: 0 22px 0 6px; }
 .library .folder-sidebar > input { min-height: 25px; height: 25px; width: 100%; font-size: 12px; }
 .library-folder-name { min-width: 0; overflow-wrap: anywhere; }
 .library-folder-count { margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .library .folder-sidebar nav button { display: flex; align-items: flex-start; gap: 6px; }
 .library-bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 10px; border-bottom: 1px solid var(--plat-ink); background: var(--plat-g300); flex: 0 0 auto; }
-.library-bulk-actions button { min-height: 22px; padding: 2px 7px; }
+.library-bulk-actions button { min-height: 24px; padding: 2px 7px; }
 .library-bulk-actions p { margin: 0; width: 100%; color: var(--muted); }
 .library-bulk-result { margin: 0; padding: 6px 10px; color: var(--muted); background: var(--plat-g200); border-bottom: 1px solid var(--plat-ink); }
-.library-bulk-result button { min-height: 22px; margin-left: 8px; }
+.library-bulk-result button { min-height: 24px; margin-left: 8px; }
 .library-bulk-folder-option { display: flex; align-items: center; gap: 6px; min-height: 26px; cursor: pointer; }
 @media (forced-colors: active) {
   .library :is(.library-selection-controls, .library-bulk-actions, .library-bulk-result, .library-pagination) button { color: ButtonText; border-color: ButtonText; box-shadow: none; }

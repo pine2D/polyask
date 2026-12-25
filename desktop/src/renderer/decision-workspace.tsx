@@ -1,5 +1,5 @@
 import { StarButton } from './star-button';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ArchiveRecord } from "../shared/archive";
 import type { DesktopCopy } from "../shared/copy";
 import type { DecisionInput, DecisionRecord, DecisionStatus } from "../shared/decision";
@@ -64,6 +64,16 @@ export function DecisionWorkspace({ copy, locale, initialSource, initialDraft, o
   const initialBaseline = useRef(initialSource ? newCard(initialSource) : initialRecord ? decisionInput(initialRecord) : null);
   const busyRef = useRef(false);
   const workspaceRef = useRef<HTMLElement>(null);
+  const wasEditing = useRef(false);
+  useLayoutEffect(() => {
+    if (busy || wasEditing.current === editing) return;
+    const node = workspaceRef.current;
+    if (editing) node?.querySelector<HTMLInputElement>('[name=decision-title]')?.focus();
+    else if (document.activeElement === document.body) {
+      node?.querySelector<HTMLButtonElement>('[data-decision-edit]')?.focus();
+    }
+    wasEditing.current = editing;
+  }, [editing, busy]);
   const errors = validationStarted && value ? validateDecisionDraft(value, source, saved) : {};
   const dirty = editing && !!value && (!saved || JSON.stringify(value) !== JSON.stringify(decisionInput(saved)));
   const draftDirty = editing && !!value && JSON.stringify(value) !== JSON.stringify(saved ? decisionInput(saved) : initialBaseline.current);
@@ -159,6 +169,19 @@ export function DecisionWorkspace({ copy, locale, initialSource, initialDraft, o
       setMessage(copy.decisionSaved); onChanged?.(record);
     });
   };
+  const cancelEdit = () => guard(() => {
+    if (saved) { setValue(decisionInput(saved)); setEditing(false); setValidationStarted(false); }
+    else { clearDetail(); onCancelNew?.(); }
+  });
+  useEffect(() => {
+    if (!embedded || !editing) return;
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault(); cancelEdit();
+    };
+    document.addEventListener('keydown', back);
+    return () => document.removeEventListener('keydown', back);
+  });
   const clearDetail = () => { setSourceConflict(false); setSaved(null); setValue(null); setEditing(false); setMessage(""); setValidationStarted(false); };
   const remove = () => {
     if (!saved) return;
@@ -200,8 +223,8 @@ export function DecisionWorkspace({ copy, locale, initialSource, initialDraft, o
             <div className="library-decision-actions">
               {editing ? <>
                 {dirty ? <span>{copy.decisionUnsaved}</span> : null}
-                <button type="button" disabled={busy} onClick={() => guard(() => { if (saved) { setValue(decisionInput(saved)); setEditing(false); setValidationStarted(false); } else { clearDetail(); onCancelNew?.(); } })}>{copy.decisionCancel}</button>
-                <button className="library-primary" type="button" disabled={busy} onClick={save}>{busy ? copy.librarySaving : copy.decisionSave}</button>
+                <button key="cancel" type="button" disabled={busy} onClick={cancelEdit}>{copy.decisionCancel}</button>
+                <button key="save" className="library-primary" type="button" disabled={busy} onClick={save}>{busy ? copy.librarySaving : copy.decisionSave}</button>
               </> : <>
                 {saved && <StarButton copy={copy} starred={!!saved.favorite} disabled={busy} onChange={async () => {
                   const record = await shell.setDecisionFavorite(saved.id, !saved.favorite);
@@ -209,7 +232,7 @@ export function DecisionWorkspace({ copy, locale, initialSource, initialDraft, o
                   onStarred?.(record);
                 }} />}
                 {onOrganize ? <button type="button" disabled={busy} onClick={onOrganize}>{copy.libraryOrganize}</button> : null}
-                <button type="button" disabled={busy} onClick={() => setEditing(true)}>{copy.decisionEdit}</button>
+                <button key="edit" type="button" data-decision-edit disabled={busy} onClick={() => setEditing(true)}>{copy.decisionEdit}</button>
                 <LibraryMenu label={copy.libraryMore} disabled={busy} actions={[{ label: copy.decisionExport, run: exportCard },
                   ...reportExportActions(copy, format => { void run(() => exportReport(format)); }),
                   { label: copy.decisionDelete, run: remove, danger: true }]} />

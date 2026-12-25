@@ -49,13 +49,7 @@ export function ArchiveOrganizationPanel(props: ArchiveOrganizationPanelProps): 
     return () => { sequence.current++; };
   }, [record.id, open, revision]);
   const current = folders.id === record.id ? folders : { names: null, failed: false };
-  return <aside ref={panel} className="archive-organization-panel" hidden={!open} inert={!open} aria-labelledby={title}
-    onKeyDown={event => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-      event.preventDefault(); props.onOpenChange(false);
-    }}>
+  return <aside ref={panel} className="archive-organization-panel" hidden={!open} inert={!open} aria-labelledby={title}>
     <header><h2 id={title}>{copy.libraryOrganize}</h2>
       <button ref={close} type="button" className="archive-organization-close" onClick={() => props.onOpenChange(false)}><BackIcon />{copy.libraryCloseOrganization}</button>
     </header>

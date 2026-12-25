@@ -56,6 +56,7 @@ async function run(win, locale, width) {
   await page(win, 'End');
   await until(win, "[...document.querySelectorAll('.library-item-title')].at(-1)?.textContent==='Sky decision 999'");
   check(await win.webContents.executeJavaScript("document.querySelectorAll('.library-item-title').length===100"), 'final page remains bounded');
+  check(await win.webContents.executeJavaScript('document.activeElement.name==="library-page"'), 'page selection keeps the page control');
   const opened = nativePerformance(app, '1000-record-last-decision-click-to-ready');
   await click(win, "[...document.querySelectorAll('[data-action=library-open-item]')].at(-1)");
   await until(win, "document.querySelector('.decision-workspace')"); samples.push(opened()); await browse(win);
@@ -66,9 +67,12 @@ async function run(win, locale, width) {
   check(await win.webContents.executeJavaScript("!document.querySelector('[data-action=library-bulk-favorite]').disabled"), 'mixed page can star saved results and decision cards');
   await click(win, action('previous-page'));
   await until(win, "document.querySelectorAll('.library-item-title').length===100&&document.querySelector('.archive-list').getAttribute('aria-busy')==='false'&&document.querySelectorAll('.library-content-row input:checked').length===0");
+  check(await win.webContents.executeJavaScript('document.activeElement.dataset.action==="library-previous-page"'), 'paging keeps the active direction');
   await click(win, q('.library-content-row .library-row-check'));
   await until(win, "document.querySelector('.library-selection-summary').textContent.includes('101')");
-  await click(win, action('clear-selection')); await page(win, 'Home');
+  await click(win, action('clear-selection'));
+  check(await win.webContents.executeJavaScript('document.activeElement.dataset.action==="library-multi-select"'), 'clearing selection returns to the mode control');
+  await page(win, 'Home');
   await until(win, "document.querySelector('.library-item-title')?.textContent==='Sky result 0000'&&document.querySelector('.archive-list').getAttribute('aria-busy')==='false'");
   await click(win, q('.library-content-row:nth-child(1) .library-row-check'));
   await key(win, 'Space'); await until(win, "document.querySelectorAll('.library-content-row input:checked').length===0");
@@ -106,6 +110,21 @@ async function run(win, locale, width) {
   check(await win.webContents.executeJavaScript(`Math.abs(document.querySelector('.archive-list').scrollTop-${scroll})<=2`), 'return restores actual wheel scroll');
   check(await win.webContents.executeJavaScript('document.documentElement.scrollWidth<=innerWidth+1'), 'library does not widen the window');
   writeFileSync(join(output, `${locale}-${width}.png`), (await win.webContents.capturePage()).toPNG());
+  if (locale === 'en' && width === 1200) {
+    const run = code => win.webContents.executeJavaScript(code);
+    await run("document.querySelector('[data-decision-edit]').focus()"); await key(win, 'Space');
+    await until(win, 'document.activeElement.name==="decision-title"');
+    await win.webContents.insertText(' edited');
+    await click(win, action('clear-filters')); await until(win, '!!document.querySelector(".confirm-dialog")');
+    await key(win, 'Escape');
+    check(await run('document.activeElement.dataset.action==="library-clear-filters" && document.querySelector("[name=decision-title]").value.includes("edited")'),
+      'cancel keeps the filter trigger and draft');
+    const count = await run('window.libraryScale.queries.length');
+    await click(win, action('next-page')); await until(win, '!!document.querySelector(".confirm-dialog")');
+    await click(win, q('.confirm-actions .primary'));
+    await until(win, `window.libraryScale.queries.length>${count} && document.querySelector('.archive-list').ariaBusy==='false'`);
+    check(await run('document.activeElement.dataset.action==="library-next-page"'), 'approved page change restores Next');
+  }
   if (locale === 'zh-TW' && width === 640) {
     win.webContents.setZoomFactor(1.5); win.webContents.debugger.attach('1.3');
     await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });

@@ -47,6 +47,13 @@ test('compact recovery uses a portal dialog, notifies the native surface owner a
     opener.focus(); await h.click(opener);
     assert.equal(h.document.querySelector('[role="dialog"]') === null, false);
     assert.deepEqual(blocking, [true]);
+    await h.click(h.document.querySelector<HTMLButtonElement>('.draft-copy-list button')!);
+    await h.click(h.document.querySelector<HTMLButtonElement>('[data-draft-action=remove]')!);
+    assert.equal(h.document.activeElement?.textContent, copy.draftKeepEditing);
+    await act(async () => h.window.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.equal(h.document.querySelector('.draft-confirm') === null, true);
+    assert.equal(h.document.activeElement?.getAttribute('data-draft-action'), 'remove');
+    assert.deepEqual(blocking, [true], 'backing out of a nested confirmation retains native cover');
     await act(async () => h.window.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     assert.equal(h.document.querySelector('[role="dialog"]') === null, true);
     assert.deepEqual(blocking, [true, false]);
@@ -62,6 +69,11 @@ test('deleting a copy requires confirmation and a failed removal keeps its previ
   try {
     await h.click(button(copy.draftReview)); await h.click(button(copy.draftRemove));
     assert.deepEqual(removed, []);
+    const back = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => { h.document.activeElement!.dispatchEvent(back); });
+    assert.equal(back.defaultPrevented, true);
+    assert.equal(h.document.activeElement?.getAttribute('data-draft-action'), 'remove');
+    await h.click(button(copy.draftRemove));
     await h.click(button(copy.draftRemove));
     assert.deepEqual(removed, ['draft-b']);
     assert.ok(h.document.body.textContent?.includes(copy.draftRemoveFailed));
