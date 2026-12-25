@@ -44,13 +44,27 @@ app.whenReady().then(async () => {
     check(await js('document.querySelector("#claude-think-effort").value==="Max"'), 'native keyboard chooses Max');
     if (locale === 'zh-CN' && theme === 'light' && width === 1440) await shot('zh-CN-light-unsaved');
     const extra = locale === 'en' && theme === 'light' && width === 1440;
-    if (extra) {
-      await js('window.tierPresetFixture.fail()'); await click('[data-preset-mode=think] [data-preset-action=save]');
+    if (extra || zoom === 2) {
+      if (zoom === 2) { win.setSize(960, 680); await until('innerHeight<=340', 'short settings viewport'); }
+      await js('window.tierPresetFixture.fail(); window.tierPresetFixture.hold()');
+      await click('[data-preset-mode=think] [data-preset-action=save]');
+      await key('Space');
+      check(await js(`(()=>{const e=document.activeElement,r=e.getBoundingClientRect();
+        return e.id==='claude-think-status' && e.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-2))})()`), 'repeated input keeps progress in view');
+      await js('window.tierPresetFixture.release()');
       await until('document.querySelector("[data-preset-mode=think] [data-preset-feedback]").textContent===window.tierPresetFixture.copy.presetRestoreFailed', 'restoration failure is beside the affected tier');
+      check(await js('document.activeElement===document.querySelector("[data-preset-mode=think] [data-preset-action=save]")'), 'failed save returns to retry');
+      check(await js(`(()=>{const e=document.activeElement,r=e.getBoundingClientRect();
+        return [r.top+2,r.bottom-2].every(y=>e.contains(document.elementFromPoint(r.left+r.width/2,y)))})()`), 'retry is visible before any scrolling');
+      check(await js(`(()=>{const e=document.querySelector('[data-preset-mode=think] [data-preset-feedback]'),r=e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-2))})()`), 'failure message is visible with retry');
       check(await js('window.tierPresetFixture.saved().claudeThinkPreset===null'), 'failed save leaves preference unchanged');
-      await js('document.querySelector("#tier-presets-title").scrollIntoView({block:"start"})'); await shot('en-light-failure-wide');
+      if (extra) { await js('document.querySelector("#tier-presets-title").scrollIntoView({block:"start"})'); await shot('en-light-failure-wide'); }
+      else { await shot('zh-TW-dark-retry'); win.setSize(width, 1050); await until('innerHeight>500', 'restored settings viewport'); }
       const count = await js('window.tierPresetFixture.calls()');
-      await js('window.tierPresetFixture.hold()'); await click('[data-preset-mode=think] [data-preset-action=save]'); await key('Space');
+      await js('window.tierPresetFixture.hold()'); await click('[data-preset-mode=think] [data-preset-action=save]');
+      check(await js('document.activeElement.id==="claude-think-status"'), 'pending save has a stable keyboard anchor');
+      await key('Space');
       check(await js('window.tierPresetFixture.calls()') === count + 1, 'pending save is single flight');
       await js('window.tierPresetFixture.release()');
     } else await click('[data-preset-mode=think] [data-preset-action=save]');
@@ -92,6 +106,7 @@ app.whenReady().then(async () => {
     check(await js('document.body.dataset.closed!=="true"'), 'IME escape does not leave settings');
     await click('[data-preset-mode=think] [data-preset-action=reset]');
     await until('window.tierPresetFixture.saved().claudeThinkPreset===null', 'recommendation restored');
+    check(await js('document.activeElement.id==="claude-think-title"'), 'reset keeps the corresponding tier focused');
     if (extra) {
       await click('[data-preset-mode=think] [data-preset-action=current]');
       await js('window.tierPresetFixture.hold()'); await click('[data-preset-mode=think] [data-preset-action=save]');

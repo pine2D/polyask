@@ -44,7 +44,8 @@ export function TierPresetSettings(props: TierPresetSettingsProps): React.JSX.El
   const feedback = (mode?: PresetMode) => {
     const notice = form.notice?.mode === mode ? form.notice : null;
     return <p id={mode ? `${site}-${mode}-status` : 'tier-presets-status'} className="tier-preset-feedback"
-      data-preset-feedback data-tone={notice?.tone} role={props.onFeedback ? undefined : 'status'}>{notice?.text ?? ''}</p>;
+      data-preset-feedback data-tone={notice?.tone} tabIndex={notice?.tone === 'progress' ? -1 : undefined}
+      role={props.onFeedback ? undefined : 'status'}>{notice?.text ?? ''}</p>;
   };
   return <section className="settings-card settings-display tier-presets" aria-labelledby="tier-presets-title" aria-busy={!!form.pending}>
     <h2 id="tier-presets-title" tabIndex={-1}>{copy.presetTitle}</h2>

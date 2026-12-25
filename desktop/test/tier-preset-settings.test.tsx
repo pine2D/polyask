@@ -156,11 +156,18 @@ test('save progress and a failed result stay next to the affected tier and prese
   const h = await mountDom(<TierPresetSettings copy={copy} snapshot={snapshot()} onFeedback={message => announcements.push(message)} />);
   try {
     await h.click(button(h, 'current', 'think'));
-    await h.click(button(h, 'save', 'think'));
+    const save = button(h, 'save', 'think');
+    save.focus(); await h.click(save);
     const notice = () => h.document.querySelector('[data-preset-mode=think] [data-preset-feedback]');
+    assert.equal(h.document.activeElement === notice(), true);
     assert.equal(notice()?.getAttribute('data-tone'), 'progress');
     assert.match(notice()?.textContent ?? '', /verif/i);
     assert.equal(h.document.querySelector('[data-preset-mode=fast] [data-preset-feedback]')?.textContent, '');
+    for (const key of [' ', 'Enter']) {
+      const press = new h.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      h.document.activeElement!.dispatchEvent(press);
+      assert.equal(press.defaultPrevented, true, 'repeat activation does not scroll the waiting form');
+    }
     await act(async () => reject(new Error('database_unavailable')));
     assert.equal(notice()?.getAttribute('data-tone'), 'error');
     assert.match(notice()?.textContent ?? '', /sav/i);
@@ -168,20 +175,43 @@ test('save progress and a failed result stay next to the affected tier and prese
     assert.equal((h.document.getElementById('claude-think-effort') as HTMLSelectElement).value, 'Extra');
     assert.match(h.document.querySelector('[data-preset-saved=think]')!.textContent!, /Built-in default/i);
     assert.match(announcements.at(-1) ?? '', /Think/);
+    assert.equal(h.document.activeElement === save, true, 'a failed save offers retry');
     assert.equal(button(h, 'save', 'think').disabled, false);
   } finally { await h.close(); setShellApi(null); }
 });
 
-test('a completed save focuses its tier when the unchanged save button becomes disabled', async () => {
+test('reading preset options and changing a model keep a stable focus during repeated keys', async () => {
+  let finish!: () => void;
+  api({ getTierPresets: (model?: string) => new Promise(resolve => { finish = () => resolve(catalogs(model)); }) });
+  const h = await mountDom(<TierPresetSettings copy={copy} snapshot={snapshot()} />);
+  try {
+    const tier = 'claude-think';
+    for (const action of ['refresh', 'model', 'current']) {
+      const trigger = action === 'model' ? h.document.getElementById(tier + '-model')! : button(h, action, action === 'refresh' ? undefined : 'think');
+      trigger.focus();
+      if (action === 'model') await select(h, tier + '-model', 'Opus 5.5');
+      else await h.click(trigger);
+      assert.equal(h.document.activeElement?.id, action === 'refresh' ? 'tier-presets-status' : tier + '-status');
+      h.document.activeElement!.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: action === 'model' ? 'ArrowDown' : 'Enter', bubbles: true }));
+      await act(async () => finish());
+      assert.equal(h.document.activeElement === trigger, true, action);
+    }
+  } finally { await h.close(); setShellApi(null); }
+});
+
+for (const secondKey of [' ', 'Tab']) test(`a completed preset save respects focus after ${secondKey === ' ' ? 'Space' : secondKey}`, async () => {
   let finish!: (value: PreferenceSnapshot) => void;
   api({ saveTierPreset: () => new Promise(resolve => { finish = resolve; }) });
   const h = await mountDom(<TierPresetSettings copy={copy} snapshot={snapshot()} />);
   try {
     await h.click(button(h, 'current', 'think'));
     button(h, 'save', 'think').focus(); await h.click(button(h, 'save', 'think'));
+    assert.equal(h.document.activeElement?.id, 'claude-think-status', 'the disabled form keeps a stable anchor');
+    h.document.activeElement!.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: secondKey, bubbles: true }));
+    if (secondKey === 'Tab') h.document.getElementById('tier-presets-title')!.focus();
     await act(async () => finish(snapshot(extra)));
     assert.equal(button(h, 'save', 'think').disabled, true);
-    assert.equal(h.document.activeElement?.id, 'claude-think-title');
+    assert.equal(h.document.activeElement?.id, secondKey === 'Tab' ? 'tier-presets-title' : 'claude-think-title');
     assert.equal(h.document.querySelector('[data-preset-mode=think] [data-preset-dirty]') === null, true);
   } finally { await h.close(); setShellApi(null); }
 });

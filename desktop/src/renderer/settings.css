@@ -184,6 +184,7 @@
 @media (forced-colors: active) { .theme-swatch { display: none; } }
 .settings-display-options input:disabled + span { color: var(--muted); }
 :is(.settings-card > h2, .tier-presets legend):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tier-preset-feedback:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .settings-advanced > summary {
   min-height: 36px; padding: 12px 20px; font-size: 14px; font-weight: 700; line-height: 1.4;
   background: var(--plat-g300); box-shadow: var(--plat-strip-bevel); overflow-wrap: anywhere;
@@ -238,7 +239,7 @@
   .settings-card .settings-control:disabled { color: GrayText; border-color: GrayText; }
   .settings-card :is(button, input):focus-visible { outline-color: Highlight; }
   .settings-advanced > summary, .local-confirm-tools button { color: ButtonText; box-shadow: none; }
-  .settings-advanced > summary:focus-visible, :is(.settings-card > h2, .tier-presets legend):focus-visible { outline-color: Highlight; }
+  .settings-advanced > summary:focus-visible, :is(.settings-card > h2, .tier-presets legend, .tier-preset-feedback):focus-visible { outline-color: Highlight; }
   .settings-display-options input:disabled + span, .local-confirm-tools button:disabled { color: GrayText; }
   .local-confirm-tools button { border-color: ButtonText; }
 }

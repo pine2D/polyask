@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { formatCopy, type DesktopCopy } from '../shared/copy';
 import type { SiteKey } from '../shared/contracts';
 import { ipcErrorCode } from '../shared/ipc-error';
@@ -11,7 +11,7 @@ import { useActionFocus } from './use-action-focus';
 export interface PresetDraft { readonly model: string; readonly effort: string | null | undefined }
 type PresetAction = 'refresh' | 'model' | 'current' | 'save' | 'reset';
 interface PresetOperation { readonly kind: PresetAction; readonly mode?: PresetMode }
-interface PresetNotice { readonly mode?: PresetMode; readonly text: string; readonly tone: 'progress' | 'success' | 'error' }
+interface PresetNotice extends PresetOperation { readonly text: string; readonly tone: 'progress' | 'success' | 'error' }
 export interface TierPresetSettingsProps {
   readonly copy: DesktopCopy; readonly snapshot?: PreferenceSnapshot | null; readonly disabled?: boolean;
   readonly resetKey?: number; readonly onFeedback?: (message: string) => void;
@@ -45,10 +45,23 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
   const activeSite = useRef(site); activeSite.current = site;
   const savedRef = useRef(saved), draftRef = useRef(drafts); savedRef.current = saved; draftRef.current = drafts;
   const sequence = useRef(0), mounted = useRef(false), inFlight = useRef(false);
-  const rememberFocus = useActionFocus(!!pending || !!props.disabled || !props.snapshot, target => {
-    if (target.isConnected && !target.matches(':disabled')) return target;
-    return document.getElementById(notice?.mode ? `${site}-${notice.mode}-title` : 'tier-presets-title');
+  const feedback = (mode?: PresetMode) => document.getElementById(mode ? `${site}-${mode}-status` : 'tier-presets-status');
+  const rememberFocus = useActionFocus(!!pending || !!props.disabled || !props.snapshot, label => {
+    if (!notice || !label.isConnected) return null;
+    const group = label.parentElement;
+    const control = group?.querySelector<HTMLElement>(notice.kind === 'model' ? 'select[id$="-model"]' : `[data-preset-action=${notice.kind}]`);
+    const target = control && !control.matches(':disabled') ? control : group?.querySelector<HTMLElement>('legend, h2') ?? null;
+    if (notice.tone === 'error') label.scrollIntoView?.({ block: 'nearest' });
+    target?.scrollIntoView?.({ block: 'nearest' });
+    return target;
   });
+  // 整卡禁用时，操作旁的进度比可能已在视口外的档位标题更近。
+  useLayoutEffect(() => {
+    if (!pending) return;
+    const label = feedback(pending.mode);
+    label?.focus({ preventScroll: true });
+    label?.scrollIntoView?.({ block: 'nearest' });
+  }, [pending]);
   const current = (ticket: number) => mounted.current && sequence.current === ticket && activeSite.current === site;
   useEffect(() => {
     mounted.current = true; sequence.current++; inFlight.current = false;
@@ -65,9 +78,9 @@ export function useTierPresets(props: TierPresetSettingsProps, site: SiteKey = '
   const run = async (operation: PresetOperation, action: (ticket: number) => Promise<void | string>, message: string) => {
     if (inFlight.current || latest.current.disabled || !latest.current.snapshot) return;
     const ticket = ++sequence.current; inFlight.current = true;
-    const finish = rememberFocus();
+    const finish = rememberFocus('waiting-label', feedback(operation.mode));
     const publish = (text: string, tone: PresetNotice['tone']) => {
-      setNotice({ mode: operation.mode, text, tone });
+      setNotice({ ...operation, text, tone });
       const copy = latest.current.copy;
       latest.current.onFeedback?.(operation.mode ? formatCopy(copy.presetFeedbackForMode,
         { mode: operation.mode === 'fast' ? copy.presetFast : copy.presetThink, message: text }) : text);
