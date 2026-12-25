@@ -118,6 +118,8 @@
 .library-record-kind { color: var(--muted); font-size: 11.5px; font-weight: 700; }
 .library .archive-actions { gap: 5px; }
 .library .archive-status { font-size: 11px; min-height: 0; padding: 4px 14px; white-space: normal; }
+.library > .archive-status, .library .library-empty { --reading-action-size: var(--library-control); }
+.library > .archive-status button { margin-inline-start: 8px; }
 .library .archive-status:empty { display: none; }
 .library-welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px; text-align: center; background: var(--panel); }
 .library-welcome > svg { width: 28px; height: 28px; color: var(--muted); margin-bottom: 10px; }

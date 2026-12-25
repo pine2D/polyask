@@ -113,6 +113,12 @@ app.whenReady().then(async () => {
         await key('Escape');
         check(await js('document.activeElement.matches("[data-decision-edit]") && window.recoveryFixture.counts.close===0'),
           'Escape from an unchanged card exits editing without closing the library');
+        await activate('[data-decision-edit]'); await until('document.activeElement.name==="decision-title"', 'edit again');
+        await click('.decision-detail-actions .library-record-kind');
+        check(await js('document.activeElement.matches(".folder-workspace")'), 'static text focuses the library');
+        await key('Escape');
+        check(await js('document.activeElement.matches("[data-decision-edit]") && window.recoveryFixture.counts.close===0'),
+          'Escape after clicking static text returns to Edit');
       }
     });
     await run(async () => {

@@ -44,8 +44,12 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
   const prior = useRef<typeof confirmation>(null);
   useEffect(() => {
     if (confirmation) cancel.current?.focus();
-    else if (prior.current && selected && document.activeElement === document.body) {
-      document.getElementById(region)?.querySelector<HTMLButtonElement>(`[data-draft-action=${prior.current}]`)?.focus();
+    else if (prior.current && selected) {
+      const box = document.getElementById(region);
+      // 点击说明后焦点会落到外层工作区或弹窗。用户已转向其它控件时不拉回。
+      if (box && document.activeElement?.contains(box)) {
+        box.querySelector<HTMLButtonElement>(`[data-draft-action=${prior.current}]`)?.focus();
+      }
     }
     prior.current = confirmation;
   }, [confirmation]);
@@ -54,7 +58,8 @@ export function DraftRecovery(props: DraftRecoveryProps): React.JSX.Element | nu
     // 点击提示文字后焦点可能已离开确认区。行内确认先于外层编辑器接收 Esc。
     const back = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (!cancel.current?.closest('details[open]') || cancel.current.closest('[hidden],[inert]')) return;
+      if (!cancel.current || cancel.current.checkVisibility?.() === false
+        || cancel.current.closest('details:not([open]),[hidden],[inert]')) return;
       event.preventDefault();
       if (!busy) setConfirmation(null);
     };

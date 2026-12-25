@@ -204,10 +204,14 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
     });
   };
   const rememberList = useActionFocus(loading, button => {
-    if (loadFailed) return reading.root.current?.querySelector('.folder-content-list .library-empty button') ?? null;
     if (button.isConnected && !button.matches(':disabled')) return button;
-    return button.closest('nav')?.querySelector<HTMLButtonElement>('[name=library-page]')
-      ?? reading.root.current?.querySelector<HTMLInputElement>('[name=library-search]') ?? null;
+    const root = reading.root.current;
+    if (loadFailed) return root?.querySelector('.folder-content-list .library-empty button') ?? null;
+    const pager = button.isConnected ? button.closest('nav') : null;
+    const target = pager?.querySelector<HTMLButtonElement>('[name=library-page]')
+      ?? root?.querySelector<HTMLInputElement>('[name=library-search]');
+    if (target?.checkVisibility?.() === false) return root?.querySelector(focused ? '.library-focus' : '.folder-back-list') ?? null;
+    return target ?? null;
   });
   const loadList = (update: () => void, trigger = document.activeElement) => {
     const finish = rememberList(undefined, trigger);
@@ -228,12 +232,20 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
   const openArchive = (record?: ArchiveRecord) => navigate(() => { setNewSource(null); if (record) setFilters({ folderId: '' }); setSelected(record ? { kind: 'archive', record } : null); setPane(record ? 'detail' : 'list'); });
   const changed = (deleted = false, starredRecord?: ArchiveRecord) => { if (starredRecord) { starred({ kind: 'archive', record: starredRecord }); return; } if (deleted) { setSelected(null); setFocused(false); setPane('list'); } refresh(); };
   const savedArchive = (record: ArchiveRecord) => { setFailure(null); setFilters({ folderId: '' }); setSelected({ kind: 'archive', record }); setNewSource(null); setPane('detail'); refresh(); };
-  const capture = () => navigate(() => {
-    setFailure(null);
-    blocking('capture', true);
-    props.onCapture().then(value => { if (mounted.current) savedArchive(value); })
-      .catch(() => { if (mounted.current) setFailure('capture'); }).finally(() => blocking('capture', false));
-  });
+  const rememberCapture = useActionFocus(busy, () => reading.root.current?.querySelector<HTMLElement>(
+    failure === 'capture' ? ':scope > .archive-status button' : '.archive-detail h1') ?? null);
+  const capture = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const trigger = event.currentTarget;
+    navigate(() => {
+      const finish = rememberCapture(undefined, trigger);
+      setFailure(null);
+      blocking('capture', true);
+      props.onCapture().then(value => { if (mounted.current) savedArchive(value); })
+        .catch(() => { if (mounted.current) setFailure('capture'); }).finally(() => {
+          finish(true); blocking('capture', false);
+        });
+    });
+  };
   const starred = (item: FolderContent) => {
     if (!mounted.current) return;
     const key = contentKey(item);
@@ -356,7 +368,10 @@ export function FolderWorkspace(props: ArchiveSurfaceProps & {
     </div>
     {markdown.panel}
     {exportStatus && <div className="archive-status" role="status">{exportStatus}</div>}
-    {message ? <div className="archive-status" role="status">{message}<button disabled={busy} onClick={failure === 'capture' ? capture : refresh}>{copy.retryShellLoad}</button></div> : null}
+    {message ? <div className="archive-status" role="status">{message}
+      <button className="reading-action" disabled={busy || (failure === 'load' && loading)}
+        onClick={failure === 'capture' ? capture : () => loadList(refresh)}>{copy.retryShellLoad}</button>
+    </div> : null}
     {membership ? <FolderMembershipDialog key={`${membership.kind}:${membership.id}`} copy={copy} target={{ kind: membership.kind, id: membership.id }} targetTitle={membership.title} folders={folders} onCreated={createdFolder} onCancel={() => setMembership(null)} onSaved={() => { membership.afterSaved?.(); setMembership(null); refresh(); }} /> : null}
     {bulkFolders && <LibraryBulkFolderDialog copy={copy} labels={labels} folders={folders} count={targets.length}
       onCancel={() => setBulkFolders(false)} onConfirm={ids => startBulk('add-folder', undefined, ids)} />}

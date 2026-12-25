@@ -89,6 +89,7 @@ export function ArchiveWorkspace(props: ArchiveWorkspaceProps): React.JSX.Elemen
     // 点击标题、说明后焦点可能落在工作区本身。弹窗和菜单在捕获阶段先处理 Esc。
     const back = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (pane.current?.checkVisibility?.() === false) return;
       event.preventDefault();
       if (props.busy) return;
       if (editing) props.onExitEditor?.();

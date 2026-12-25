@@ -42,8 +42,10 @@ async function setup(locale = 'en', background?: ReturnType<typeof deferred<read
 for (const locale of ['en', 'zh-CN', 'zh-TW']) test(locale + ': capture recovery retries only on explicit click and keeps failure on another rejection', async () => {
   const h = await setup(locale);
   try {
+    h.capture().focus();
     await h.click(h.capture());
     assert.equal(h.captures, 1); assert.equal(h.status().includes(h.copy.archiveCollectFailed), true);
+    assert.equal(h.document.activeElement === h.retryButton(), true);
     await waitForInitial(); assert.equal(h.captures, 1, 'no automatic collection');
     const retry = h.retryButton(); await act(async () => { retry.click(); retry.click(); });
     assert.equal(h.captures, 2, 'error recovery invokes collection rather than list refresh');
@@ -51,17 +53,31 @@ for (const locale of ['en', 'zh-CN', 'zh-TW']) test(locale + ': capture recovery
     await act(async () => h.retry.reject(Error('fixture_capture_failed_again')));
     assert.equal(h.status().includes(h.copy.archiveCollectFailed), true);
     assert.equal(h.retryButton().disabled, false);
+    assert.equal(h.document.activeElement === h.retryButton(), true);
   } finally { await h.close(); }
 });
 
 test('successful capture retry opens its full saved result and clears the failure', async () => {
   const h = await setup();
   try {
-    await h.click(h.capture()); await h.click(h.retryButton());
+    await h.click(h.capture()); h.retryButton().focus(); await h.click(h.retryButton());
     assert.equal(h.captures, 2);
     await act(async () => h.retry.resolve(h.recovered)); await waitForInitial();
     assert.equal(h.document.querySelector('.archive-detail h1')?.textContent, h.recovered.task);
+    assert.equal(h.document.activeElement?.matches('.archive-detail h1'), true);
     assert.equal(h.status(), '');
+  } finally { await h.close(); }
+});
+
+test('late capture does not pull focus back after the user moves away', async () => {
+  const h = await setup();
+  try {
+    await h.click(h.capture());
+    h.retryButton().focus(); await h.click(h.retryButton());
+    const other = h.document.body.appendChild(h.document.createElement('button'));
+    other.focus();
+    await act(async () => h.retry.resolve(h.recovered)); await waitForInitial();
+    assert.equal(h.document.activeElement === other, true);
   } finally { await h.close(); }
 });
 
@@ -84,8 +100,12 @@ test('list recovery refreshes the list without collecting any answers', async ()
     await h.input(h.document.querySelector<HTMLInputElement>('[name=library-search]')!, 'load-failure');
     await waitForQuery();
     assert.equal(h.status().includes(h.copy.folderLoadFailed), true);
-    const before = h.queries; await h.click(h.retryButton()); await waitForQuery();
-    assert.equal(h.queries > before, true); assert.equal(h.captures, 0); assert.equal(h.status(), '');
+    const before = h.queries;
+    h.retryButton().focus(); await h.click(h.retryButton());
+    assert.equal(h.retryButton().disabled, true);
+    await h.click(h.retryButton()); await waitForQuery();
+    assert.equal(h.queries, before + 1); assert.equal(h.captures, 0); assert.equal(h.status(), '');
+    assert.equal(h.document.activeElement?.getAttribute('name'), 'library-search');
   } finally { await h.close(); }
 });
 

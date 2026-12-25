@@ -69,7 +69,7 @@ export function DecisionWorkspace({ copy, locale, initialSource, initialDraft, o
     if (busy || wasEditing.current === editing) return;
     const node = workspaceRef.current;
     if (editing) node?.querySelector<HTMLInputElement>('[name=decision-title]')?.focus();
-    else if (document.activeElement === document.body) {
+    else if (document.activeElement?.contains(node)) {
       node?.querySelector<HTMLButtonElement>('[data-decision-edit]')?.focus();
     }
     wasEditing.current = editing;
@@ -177,6 +177,7 @@ export function DecisionWorkspace({ copy, locale, initialSource, initialDraft, o
     if (!embedded || !editing) return;
     const back = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (workspaceRef.current?.checkVisibility?.() === false) return;
       event.preventDefault(); cancelEdit();
     };
     document.addEventListener('keydown', back);

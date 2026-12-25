@@ -114,7 +114,8 @@ export function LibraryContentList<T extends FolderContentSummary>({ copy, local
       </div>
     </div>
     <div ref={scroller} className="archive-list" aria-busy={loading} onScroll={event => onScroll?.(event.currentTarget.scrollTop)}>
-      {failed ? <div className="library-empty" role="status"><p>{copy.folderLoadFailed}</p><button onClick={onRetry}>{copy.retryShellLoad}</button></div>
+      {failed ? <div className="library-empty" role="status"><p>{copy.folderLoadFailed}</p>
+        <button className="reading-action" disabled={disabled} onClick={onRetry}>{copy.retryShellLoad}</button></div>
         : loading ? <div className="library-empty" role="status">{copy.archiveLoading}</div>
         : !items.length ? <div className="library-empty"><p>{emptyText}</p><small>{libraryEmptyHint(copy, shown)}</small></div>
         : current.items.map(item => {

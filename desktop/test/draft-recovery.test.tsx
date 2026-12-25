@@ -63,23 +63,34 @@ test('compact recovery uses a portal dialog, notifies the native surface owner a
 
 test('deleting a copy requires confirmation and a failed removal keeps its preview', async () => {
   const copy = { ...getCopy('en'), ...DRAFT_COPY.en }, removed: string[] = [];
-  const h = await mountDom(<DraftRecovery copy={copy} drafts={[remote]} deviceId="local"
-    onRestore={() => true} onRemove={async value => { removed.push(value.id); return false; }} />);
+  const h = await mountDom(<section tabIndex={-1}><details open><summary>Compare</summary>
+    <DraftRecovery copy={copy} drafts={[remote]} deviceId="local"
+      onRestore={() => true} onRemove={async value => { removed.push(value.id); return false; }} />
+  </details></section>);
   const button = (text: string) => [...h.document.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === text)!;
   try {
-    await h.click(h.document.querySelector('summary')!);
+    const entry = h.document.querySelector<HTMLElement>('.draft-recovery-entry summary')!;
+    entry.focus(); await h.click(entry);
     await h.click(button(copy.draftReview)); await h.click(button(copy.draftRemove));
     assert.deepEqual(removed, []);
+    entry.focus(); await h.click(entry);
+    const collapsed = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => { entry.dispatchEvent(collapsed); });
+    assert.equal(collapsed.defaultPrevented, false, 'a collapsed draft ignores Escape even inside an open comparison');
+    await h.click(entry);
+    h.document.querySelector<HTMLButtonElement>('.draft-confirm button')!.focus();
     const back = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     await act(async () => { h.document.activeElement!.dispatchEvent(back); });
     assert.equal(back.defaultPrevented, true);
     assert.equal(h.document.activeElement?.getAttribute('data-draft-action'), 'remove');
     await h.click(button(copy.draftRemove));
-    (h.document.activeElement as HTMLElement).blur();
+    const host = h.document.querySelector<HTMLElement>('section[tabindex="-1"]')!;
+    host.focus();
     const escape = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    await act(async () => { h.document.body.dispatchEvent(escape); });
+    await act(async () => { host.dispatchEvent(escape); });
     assert.equal(escape.defaultPrevented, true, 'clicking static text does not leave the editor on Escape');
     assert.equal(h.document.querySelector('.draft-confirm') === null, true);
+    assert.equal(h.document.activeElement?.getAttribute('data-draft-action'), 'remove');
     await h.click(button(copy.draftRemove));
     await h.click(button(copy.draftRemove));
     assert.deepEqual(removed, ['draft-b']);
