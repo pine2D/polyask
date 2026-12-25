@@ -3,6 +3,8 @@ const { join } = require('node:path');
 const { writeFileSync } = require('node:fs');
 const { nativeTheme } = require('electron');
 const assertToolbar = require('../test/ui/command-bar-layout.cjs');
+const checkFocus = require('../test/ui/keyboard-focus.cjs');
+const { nativeReadingTools } = require('../test/ui/comparison-native-tools.cjs');
 
 // Real Chromium accessibility names, responsive entry points, and reserved footer geometry.
 module.exports = async ({ win, output, run, wait, paint, shot }) => {
@@ -102,10 +104,67 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     assert.equal(await run('getComputedStyle(document.querySelector(".archive-label")).display !== "none"'), true);
     await click('.archive-trigger'); assert.equal(await run('document.body.dataset.archiveOpened'), 'true');
     await shot('workspace-library-entry');
+    const { key } = nativeReadingTools(win, output, { scenario: 'toolbar-focus' }, run);
+    for (const forced of [true, false]) {
+      await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+        features: forced ? [{ name: 'forced-colors', value: 'active' }] : []
+      });
+      assert.equal(await run('matchMedia("(forced-colors: active)").matches'), forced);
+      await run('document.querySelector(".health-trigger").focus()');
+      await key('Tab', ['shift']); await checkFocus(run, '.scope-menu');
+      await key('Tab', ['shift']); await checkFocus(run, '.scope-main[aria-expanded=true]', true);
+      await run('document.querySelector(".health-trigger").focus()');
+      await key('Tab'); await checkFocus(run, '.mode-switch [aria-pressed=true]', true);
+      await key('Tab'); await checkFocus(run, '.mode-switch [aria-pressed=false]');
+      for (const group of ['.page-tabs', '.workspace-tabs']) {
+        await run(`document.querySelector('${group} [aria-selected=true]').focus()`);
+        await key('Right'); await checkFocus(run, group + ' [aria-selected=false]');
+        await key('Left'); await checkFocus(run, group + ' [aria-selected=true]', true);
+      }
+      await run('document.querySelector(".tier-switch button").focus()');
+      await key('Tab'); await checkFocus(run, '[data-tier-icon=fast][aria-pressed=false]');
+      await key('Tab'); await checkFocus(run, '[data-tier-icon=think][aria-pressed=true]', true);
+    }
+    for (const [wide, narrow, restored] of [
+      ['[data-tier-icon=think]', '.tier-select', '[data-tier-icon=think]'],
+      ['.mode-switch button:nth-child(2)', '.layout-toggle', '.mode-switch [aria-pressed=true]'],
+      ['.question-trigger', '.more-trigger', '.more-trigger'],
+      ['.compare-trigger', '.more-trigger', '.more-trigger'],
+      ['.scope-menu', '.scope-main', '.scope-main'],
+      ['.health-trigger', '.scope-main', '.scope-main'],
+      ['#site-page-tab-0', '#site-page-tab-0', '#site-page-tab-0']
+    ]) {
+      await run(`document.querySelector('${wide}').focus()`);
+      await wait(`document.activeElement.matches('${wide}')`);
+      win.setContentSize(960, 680); await paint();
+      await wait(`document.activeElement.matches('${narrow}:focus-visible')`);
+      win.setContentSize(1600, 900); await paint();
+      await wait(`document.activeElement.matches('${restored}:focus-visible')`);
+    }
+    assert.equal(await run('document.querySelector(".tier-select").value'), 'think', 'refitting never changes the tier');
+    await win.loadFile(join(output, 'index.html'), { query: { deferTier: '1' } });
+    await wait('!!document.querySelector(".tier-switch")');
+    for (const move of [false, true]) {
+      const tier = move ? 'think' : 'fast';
+      await run(`document.querySelector('[data-tier-icon=${tier}]').focus()`); await key('Space');
+      await wait(`document.querySelector('[data-tier-icon=${tier}]').disabled`);
+      if (move) await run('document.querySelector(".scope-main").focus()');
+      else await key('Shift');
+      await run('document.dispatchEvent(new Event("fixture:finish-operation"))');
+      await wait(`document.querySelector('[data-tier-icon=${tier}]:enabled[aria-pressed=true]') !== null`);
+      assert.equal(await run(`document.activeElement.matches('${move ? '.scope-main' : '[data-tier-icon=fast]'}')`), true);
+    }
     for (const state of ['sending', 'blocked']) {
       await win.loadFile(join(output, 'index.html'), { query: { [state]: '1' } });
       await wait('!!document.querySelector(".command-bar")'); await paint();
       assert.equal(await run('!!document.querySelector(".feedback-next-step")'), false, `${state}: no unavailable guidance`);
+      if (state === 'sending') {
+        await run('window.oldCancel=document.querySelector(".cancel"); window.oldCancel.focus()'); await key('Space');
+        await wait('!!document.querySelector(".send:enabled") && document.activeElement.matches(".command-bar:focus-visible")');
+        assert.equal(await run('window.oldCancel.isConnected'), false, 'Send has a separate activation target');
+        await key('Space');
+        assert.equal(await run('document.querySelector(".app-shell").dataset.sent'), 'false', 'repeat cancel does not activate Send');
+      }
     }
     writeFileSync(join(output, 'workspace-entry-report.json'), JSON.stringify({ reports, contentLayouts, namedLibraryEntry: true, unavailableGuidanceHidden: true }, null, 2));
   } finally { win.webContents.debugger.detach(); }

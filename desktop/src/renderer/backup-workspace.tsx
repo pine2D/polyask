@@ -8,6 +8,7 @@ import { ipcErrorCode } from "../shared/ipc-error";
 import { BackupComparison, backupKind, initialBackupSelection } from "./backup-comparison";
 import { registerDecisionNavigationGuard } from "./decision-navigation";
 import { shell } from "./shell-api";
+import { moveListFocus } from './keyboard';
 import { focusableControls } from "./focusable-controls";
 import { BackupDependencies } from './backup-dependencies';
 import { backupSkipCounts, visibleBackupSelection } from './backup-selection';
@@ -15,7 +16,7 @@ import { useBackupSelectionPreview } from './use-backup-selection-preview';
 import type { SyncStatus } from "../shared/sync";
 import { backupItemTitle } from './backup-data';
 import { useSettingsCategoryActive } from './settings-category-panel';
-import { useFailedActionFocus } from './use-failed-action-focus';
+import { useActionFocus } from './use-action-focus';
 
 export function backupError(copy: DesktopCopy, error: unknown, action: 'export' | 'import' = 'import'): string {
   const code = ipcErrorCode(error);
@@ -26,8 +27,8 @@ export function backupError(copy: DesktopCopy, error: unknown, action: 'export' 
   return action === 'export' ? copy.backupExportFailed : copy.backupFailed;
 }
 
-export function BackupWorkspace({ preview, copy, locale, onClose, onApplied }: {
-  preview: BackupPreview; copy: DesktopCopy; locale: string; onClose: () => void; onApplied: (message: string) => void;
+export function BackupWorkspace({ preview, copy, locale, onClose, onApplied, returnTo }: {
+  returnTo?: HTMLElement | null; preview: BackupPreview; copy: DesktopCopy; locale: string; onClose: () => void; onApplied: (message: string) => void;
 }): React.JSX.Element {
   const categoryActive = useSettingsCategoryActive();
   const categoryActiveRef = useRef(categoryActive); categoryActiveRef.current = categoryActive;
@@ -39,6 +40,7 @@ export function BackupWorkspace({ preview, copy, locale, onClose, onApplied }: {
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
   const panel = useRef<HTMLDivElement>(null);
+  const bulkStatus = useRef<HTMLParagraphElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const locked = useRef(false);
   const locating = useRef<string | null>(null);
@@ -46,8 +48,8 @@ export function BackupWorkspace({ preview, copy, locale, onClose, onApplied }: {
   const confirmingRef = useRef(confirming); confirmingRef.current = confirming;
   useEffect(() => {
     if (!categoryActive) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancel.current?.focus();
+    // 打开文件期间入口会被禁用，挂载对照时 activeElement 可能已经是 body。
+    const opener = returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && (event.isComposing || event.keyCode === 229)) { event.stopImmediatePropagation(); return; }
       if (panel.current?.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) return;
@@ -64,8 +66,11 @@ export function BackupWorkspace({ preview, copy, locale, onClose, onApplied }: {
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     window.addEventListener("keydown", keydown, true);
-    return () => { window.removeEventListener("keydown", keydown, true); if (opener && !opener.closest("[hidden],[inert]")) opener.focus(); };
-  }, [categoryActive]);
+    return () => {
+      window.removeEventListener("keydown", keydown, true);
+      if (categoryActiveRef.current && opener?.isConnected && !opener.closest("[hidden],[inert]")) opener.focus();
+    };
+  }, [categoryActive, returnTo]);
   useEffect(() => registerDecisionNavigationGuard((action, intent) => {
     if (!categoryActiveRef.current) { action(); return; }
     if (locked.current || confirmingRef.current) return;
@@ -107,12 +112,20 @@ export function BackupWorkspace({ preview, copy, locale, onClose, onApplied }: {
         <div className="backup-filters"><label>{copy.backupType}<select aria-label={copy.backupType} value={filter} onChange={event => setFilter(event.target.value)}>{['all', ...new Set(preview.items.map(item => item.kind))].map(kind => <option key={kind} value={kind}>{kind === 'all' ? copy.backupAll : backupKind(copy, kind)}</option>)}</select></label>
           <nav aria-label={copy.backupStatusFilter}>{[['all', copy.backupAll], ['conflict', copy.backupConflictsOnly], ['new', copy.backupNew], ['deleted', copy.backupDeleted], ['same', copy.backupSame], ['blocked', copy.backupDependencyBlocked]].map(([status, label]) => <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}>{label}</button>)}</nav>
         </div>
-        <div className="backup-bulk"><p role="status">{formatCopy(copy.backupVisibleScope, { count: visible.length, selected: visible.filter(item => eligible.has(item.key)).length })}</p><div>
+        <div className="backup-bulk"><p ref={bulkStatus} tabIndex={-1} role="status">{formatCopy(copy.backupVisibleScope, { count: visible.length, selected: visible.filter(item => eligible.has(item.key)).length })}</p><div>
           <button type="button" disabled={!bulkTargets.length} onClick={() => setSelected(before => visibleBackupSelection(visible, before, true))}>{formatCopy(copy.backupSelectVisible, { count: bulkTargets.length })}</button>
-          <button type="button" disabled={!visible.some(item => selected.has(item.key))} onClick={() => setSelected(before => visibleBackupSelection(visible, before, false))}>{formatCopy(copy.backupClearVisible, { count: visible.length })}</button>
+          <button type="button" disabled={!visible.some(item => selected.has(item.key))} onClick={() => {
+            bulkStatus.current?.focus();
+            setSelected(before => visibleBackupSelection(visible, before, false));
+          }}>{formatCopy(copy.backupClearVisible, { count: visible.length })}</button>
         </div><p className="backup-muted">{copy.backupBulkNotice}</p></div>
-        <div className="backup-body"><nav className="backup-list" aria-label={copy.backupReview}>{visible.map((item) => <button type="button" key={item.key} data-backup-key={item.key} aria-current={active?.key === item.key ? "true" : undefined} onClick={() => setActiveKey(item.key)}><strong>{backupItemTitle(copy, item)}</strong><span>{backupKind(copy, item.kind)} · {item.status === "new" ? copy.backupNew : item.status === "same" ? copy.backupSame : item.status === "conflict" ? copy.backupConflict : copy.backupDeleted}</span><small>{counts.pending && selected.has(item.key) ? copy.backupCalculating : eligible.has(item.key) ? copy.backupInclude : item.note === "folder_reused" && selected.has(item.key) ? copy.backupReuseFolder : item.reusesIdentity && selected.has(item.key) ? copy.backupAlreadyRestored : selected.has(item.key) && !item.blocked && item.requires?.length ? copy.backupWaitDependency : item.status === "conflict" ? copy.backupKeepLocal : copy.backupSkipped}</small></button>)}</nav>
-          {active ? <BackupComparison copy={copy} locale={locale} item={active} selected={selected.has(active.key)} onSelect={(value) => setSelected((before) => { const next = new Set(before); if (value) next.add(active.key); else next.delete(active.key); return next; })}>
+        <div className="backup-body"><nav className="backup-list" aria-label={copy.backupReview}>
+          {visible.map((item) => <button type="button" key={item.key} data-backup-key={item.key} aria-current={active?.key === item.key ? "true" : undefined}
+            tabIndex={active?.key === item.key ? 0 : -1} onKeyDown={moveListFocus} onFocus={() => setActiveKey(item.key)} onClick={() => setActiveKey(item.key)}>
+            <strong>{backupItemTitle(copy, item)}</strong><span>{backupKind(copy, item.kind)} · {item.status === "new" ? copy.backupNew : item.status === "same" ? copy.backupSame : item.status === "conflict" ? copy.backupConflict : copy.backupDeleted}</span><small>{counts.pending && selected.has(item.key) ? copy.backupCalculating : eligible.has(item.key) ? copy.backupInclude : item.note === "folder_reused" && selected.has(item.key) ? copy.backupReuseFolder : item.reusesIdentity && selected.has(item.key) ? copy.backupAlreadyRestored : selected.has(item.key) && !item.blocked && item.requires?.length ? copy.backupWaitDependency : item.status === "conflict" ? copy.backupKeepLocal : copy.backupSkipped}</small>
+          </button>)}
+        </nav>
+          {active ? <BackupComparison key={active.key} copy={copy} locale={locale} item={active} selected={selected.has(active.key)} onSelect={(value) => setSelected((before) => { const next = new Set(before); if (value) next.add(active.key); else next.delete(active.key); return next; })}>
             <BackupDependencies item={active} items={preview.items} selected={selected} eligible={eligible} copy={copy} onLocate={locate} onAdd={keys => setSelected(before => new Set([...before, ...keys]))} />
           </BackupComparison> : <p>{copy.backupEmpty}</p>}
         </div>
@@ -129,12 +142,13 @@ export function BackupCard({ copy, locale, busy, onBusy, onFeedback, syncStatus,
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [missing, setMissing] = useState<readonly BackupMissingOriginals[]>([]);
   const card = useRef<HTMLElement>(null), heading = useRef<HTMLHeadingElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
   const exportButton = useRef<HTMLButtonElement>(null), restoreFocus = useRef(false);
   const tokenRef = useRef<string | null>(null);
   const mounted = useRef(true);
   const pending = useRef(false);
   const intent = useRef(0);
-  const rememberFocus = useFailedActionFocus(busy);
+  const rememberFocus = useActionFocus(busy);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; void shell.cancelBackup(tokenRef.current ?? "pending").catch(() => undefined); }; }, []);
   useLayoutEffect(() => {
     if (!restoreFocus.current || missing.length) return;
@@ -153,29 +167,29 @@ export function BackupCard({ copy, locale, busy, onBusy, onFeedback, syncStatus,
   const run = async (action: "export" | "import", mode: BackupExportMode = "complete") => {
     if (busy || pending.current) return;
     const request = ++intent.current;
-    const finishFocus = rememberFocus();
-    let incomplete = false;
+    const finishFocus = rememberFocus('file-dialog');
+    let restore = false;
     pending.current = true; onBusy(true);
     try {
       if (action === "export") {
         const result = await shell.exportBackup(mode);
         if (!mounted.current || request !== intent.current) return;
-        if (result && typeof result === 'object') { if (result.missing.length) { incomplete = missing.length > 0; setMissing(result.missing); } else dismissMissing(); }
-        else { dismissMissing(); if (result) onFeedback(result === 'text-only' ? copy.backupTextOnlyExported : copy.backupExported); }
+        if (result && typeof result === 'object') { if (result.missing.length) { restore = missing.length > 0; setMissing(result.missing); } else dismissMissing(); }
+        else { restore = true; dismissMissing(); if (result) onFeedback(result === 'text-only' ? copy.backupTextOnlyExported : copy.backupExported); }
       }
-      else { setMissing([]); const next = await shell.previewBackup(); if (!mounted.current || request !== intent.current) { if (next) await shell.cancelBackup(next.token); return; } tokenRef.current = next?.token ?? null; setPreview(next); }
-    } catch (error) { if (mounted.current && request === intent.current) { incomplete = true; onFeedback(backupError(copy, error, action)); } }
-    finally { finishFocus(incomplete); pending.current = false; if (mounted.current) onBusy(false); }
+      else { setMissing([]); const next = await shell.previewBackup(); if (!mounted.current || request !== intent.current) { if (next) await shell.cancelBackup(next.token); return; } restore = !next; tokenRef.current = next?.token ?? null; setPreview(next); }
+    } catch (error) { if (mounted.current && request === intent.current) { restore = true; onFeedback(backupError(copy, error, action)); } }
+    finally { finishFocus(restore); pending.current = false; if (mounted.current) onBusy(false); }
   };
   return <section ref={card} className="settings-card settings-row" aria-labelledby="backup-card-title">
     <h2 id="backup-card-title" tabIndex={-1} ref={heading}>{copy.backupTitle}</h2><p>{copy.backupDescription}</p>
     <div className="settings-actions">
       <button type="button" ref={exportButton} className="settings-control" disabled={busy} onClick={() => void run("export")}>{copy.backupExport}</button>
-      <button type="button" className="settings-control" disabled={busy} onClick={() => void run("import")}>{copy.backupImport}</button>
+      <button type="button" ref={importButton} className="settings-control" disabled={busy} onClick={() => void run("import")}>{copy.backupImport}</button>
     </div>
     {missing.length ? <BackupMissingOriginalsNotice missing={missing} copy={copy} busy={busy} syncStatus={syncStatus} onOpenSync={onOpenSync}
       onExport={mode => void run('export', mode)}
       onCancel={() => { intent.current++; dismissMissing(); void shell.cancelBackup('pending').catch(() => undefined); }} /> : null}
-    {preview ? <BackupWorkspace preview={preview} copy={copy} locale={locale} onClose={close} onApplied={(message) => { close(); onFeedback(message); }} /> : null}
+    {preview ? <BackupWorkspace returnTo={importButton.current} preview={preview} copy={copy} locale={locale} onClose={close} onApplied={(message) => { close(); onFeedback(message); }} /> : null}
   </section>;
 }

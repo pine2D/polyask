@@ -6,6 +6,7 @@
   background: var(--plat-g300); box-shadow: var(--plat-strip-bevel);
 }
 .command-bar.has-pages { grid-template-columns: auto auto auto minmax(200px, 1fr) auto auto auto auto auto; }
+.command-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .command-bar.is-expanded { height: var(--composer-expanded-height); align-items: start; padding-top: 6px; }
 .command-bar > * { min-width: 0; }
 .command-bar .mode-switch { margin-left: 2px; }

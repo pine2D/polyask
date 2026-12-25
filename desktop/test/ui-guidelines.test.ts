@@ -97,7 +97,9 @@ test("the high-frequency command surface opens without motion", () => {
 test("the command surface keeps scrolling inside the result list", () => {
   const css = renderer("styles.css");
   assert.match(css, /\.command-surface\s*{[^}]*--command-block-pad:[^}]*overflow:\s*hidden/s);
-  assert.match(css, /\.command-palette\s*{[^}]*max-height:\s*min\(680px,\s*calc\(100vh - 2 \* var\(--command-block-pad\)\)\)/s);
+  // The available grid row already excludes the title, feedback bar and padding.
+  assert.match(css, /\.command-surface\s*{[^}]*grid-template-rows:\s*minmax\(0, 1fr\)/s);
+  assert.match(css, /\.command-palette\s*{[^}]*max-height:\s*min\(680px,\s*100%\)/s);
   assert.match(css, /\.command-results\s*{[^}]*overflow:\s*auto/s);
 });
 

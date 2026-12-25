@@ -174,11 +174,6 @@
 .library-action-menu button.danger { color: var(--danger-ink); }
 .library-action-menu button.danger:hover, .library-action-menu button.danger:focus-visible { background: var(--danger); color: #fff; }
 .library :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* 连体按钮共边，外侧焦点框会被相邻的选中项盖住。 */
-.library :is(.library-segments, .library-view-switch) button:focus-visible { outline-width: 2px; outline-offset: -3px; }
-@media (forced-colors: none) {
-  .library :is(.library-segments, .library-view-switch) button[aria-pressed=true]:focus-visible { outline-color: currentColor; }
-}
 
 @container library-workspace (width < 1320px) {
   .library .folder-columns { grid-template-columns: var(--reading-list-width) minmax(0, 1fr); }

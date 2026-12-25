@@ -74,7 +74,7 @@ export function CommandBar(props: CommandBarProps): React.JSX.Element {
   useIdleNotice(idleFeedback(props));
 
   return (
-    <header ref={barRef} className={`command-bar${props.pageControl ? " has-pages" : ""}${(props.reservedExpanded ?? props.expanded) ? " is-expanded" : ""}`} aria-label={props.copy.broadcastLabel}>
+    <header ref={barRef} className={`command-bar${props.pageControl ? " has-pages" : ""}${(props.reservedExpanded ?? props.expanded) ? " is-expanded" : ""}`} tabIndex={-1} aria-label={props.copy.broadcastLabel}>
       <div className="workspace-entry priority-p0">
         <div className="scope-split">
           <button type="button" className="scope-main" data-hint={workbenchOpen ? props.copy.closeWorkbench : commandHint(props.scopeLabel, "open-sites", props.isMac)} aria-label={workbenchOpen ? props.copy.closeWorkbench : props.scopeLabel} aria-expanded={workbenchOpen} aria-controls="workspace-panel" onClick={() => props.onPanelChange(workbenchOpen ? null : "sites")}>
@@ -111,9 +111,13 @@ export function CommandBar(props: CommandBarProps): React.JSX.Element {
       <TierControls disabled={busy} copy={props.copy} tier={props.tier} isMac={props.isMac} onChange={props.onTierChange} />
       {props.imageControl}
       {props.runState !== "idle" ? (
-        <button type="button" className="cancel primary-action priority-p0" data-hint={cancelLabel} aria-label={cancelLabel} disabled={props.runState === "cancelling"} onClick={props.onCancel}><StopIcon /><span>{props.copy.cancel}</span></button>
+        <button type="button" key="cancel" className="cancel primary-action priority-p0" data-hint={cancelLabel} aria-label={cancelLabel} disabled={props.runState === "cancelling"} onClick={event => {
+          // 取消键即将被发送键替换，连续按键不能落到发送上。
+          if (document.activeElement === event.currentTarget) barRef.current?.focus({ preventScroll: true });
+          props.onCancel();
+        }}><StopIcon /><span>{props.copy.cancel}</span></button>
       ) : (
-        <button type="button" className="send primary-action priority-p0" data-hint={props.sendBlockedReason ?? sendLabel} aria-label={sendLabel} disabled={props.auxiliaryBusy || !props.text.trim() || props.selectedCount === 0 || !!props.sendBlockedReason} onClick={props.onSubmit}><SendIcon /><span>{props.copy.send}</span><span className="send-count" aria-hidden="true">{props.selectedCount}</span><kbd>{props.isMac ? "⌘↵" : "Ctrl+↵"}</kbd></button>
+        <button type="button" key="send" className="send primary-action priority-p0" data-hint={props.sendBlockedReason ?? sendLabel} aria-label={sendLabel} disabled={props.auxiliaryBusy || !props.text.trim() || props.selectedCount === 0 || !!props.sendBlockedReason} onClick={props.onSubmit}><SendIcon /><span>{props.copy.send}</span><span className="send-count" aria-hidden="true">{props.selectedCount}</span><kbd>{props.isMac ? "⌘↵" : "Ctrl+↵"}</kbd></button>
       )}
       <WorkspaceActions onCompare={props.onCompare} onRetry={props.onRetry} uncertainCount={props.uncertainCount} onReviewUncertain={props.onReviewUncertain} isMac={props.isMac} copy={props.copy} disabled={busy} failureCount={props.failureCount} cancelledCount={props.cancelledCount} synthesisPending={props.synthesisPending} syncStatus={props.syncStatus} onOpenMore={props.onOpenMore} onOpenArchive={props.onOpenArchive} />
     </header>

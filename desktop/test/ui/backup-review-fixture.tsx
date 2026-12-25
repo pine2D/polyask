@@ -5,10 +5,12 @@ import { eligibleBackupSelection } from '../../src/renderer/backup-selection';
 import { setShellApi } from '../../src/renderer/shell-api';
 import { getCopy } from '../../src/shared/copy';
 import type { BackupPreview, BackupPreviewItem } from '../../src/shared/backup';
-import '../../src/renderer/styles.css';
+import '../../src/renderer/shell-styles.css';
+import { applyUiTheme } from '../../src/renderer/ui-theme';
 
 const query = new URLSearchParams(location.search), locale = query.get('locale') ?? 'en', count = Number(query.get('count') ?? 20);
 document.documentElement.dataset.theme = query.get('theme') ?? 'light';
+applyUiTheme(document, query.get('skin'));
 const copy = getCopy(locale);
 const item = (key: string, kind: BackupPreviewItem['kind'], status: BackupPreviewItem['status'], extra: Partial<BackupPreviewItem> = {}): BackupPreviewItem =>
   ({ key, kind, status, id: key.split(':')[1], title: key, local: status === 'new' ? null : { task: 'Local' }, backup: { task: 'Backup' }, ...extra });

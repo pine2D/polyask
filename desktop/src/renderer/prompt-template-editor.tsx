@@ -13,6 +13,16 @@ export function PromptTemplateEditor(props: {
   const names = promptVariables(props.template.text);
   const preview = fillPromptVariables(props.template.text, values);
   useEffect(() => { firstInput.current?.focus(); }, []);
+  useEffect(() => {
+    // 点击说明后焦点可能落到 body。在命令面板的 window 冒泡处理前退出编辑。
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      props.onBack();
+    };
+    document.addEventListener('keydown', back);
+    return () => document.removeEventListener('keydown', back);
+  }, [props.onBack]);
   return <div className="prompt-variable-editor">
     <header><button type="button" data-template-back onClick={props.onBack}>{props.copy.templateBack}</button>
       <div><h2>{props.copy.templateVariables}</h2><p className="prompt-template-title" title={props.template.name}>{props.template.name}</p></div></header>

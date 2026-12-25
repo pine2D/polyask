@@ -6,7 +6,7 @@ import { formatDateTime } from "../shared/format";
 import { BackupWorkspace, backupError } from "./backup-workspace";
 import { useSettingsCategoryActive } from "./settings-category-panel";
 import { shell } from "./shell-api";
-import { useFailedActionFocus } from "./use-failed-action-focus";
+import { useActionFocus } from "./use-action-focus";
 
 function formatSnapshotSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
@@ -27,11 +27,12 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
   const [items, setItems] = useState<readonly AutoBackupSummary[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [preview, setPreview] = useState<BackupPreview | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const tokenRef = useRef<string | null>(null);
   const mounted = useRef(true);
   const pending = useRef(false);
   const intent = useRef(0);
-  const rememberFocus = useFailedActionFocus(busy);
+  const rememberFocus = useActionFocus(busy);
 
   const loadList = useCallback(async (): Promise<void> => {
     if (typeof shell.listAutoBackups !== "function") return;
@@ -65,7 +66,7 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
     if (token) void shell.cancelBackup(token).catch(() => undefined);
   };
 
-  const openRestore = async (id: string): Promise<void> => {
+  const openRestore = async (id: string, button: HTMLButtonElement): Promise<void> => {
     if (busy || pending.current || typeof shell.previewAutoBackup !== "function") return;
     const request = ++intent.current;
     const finishFocus = rememberFocus();
@@ -78,6 +79,7 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
         await shell.cancelBackup(next.token).catch(() => undefined);
         return;
       }
+      opener.current = button;
       tokenRef.current = next.token;
       setPreview(next);
     } catch (error) {
@@ -96,8 +98,7 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
   const exportCopy = async (id: string): Promise<void> => {
     if (busy || pending.current || typeof shell.exportAutoBackup !== "function") return;
     const request = ++intent.current;
-    const finishFocus = rememberFocus();
-    let failed = false;
+    const finishFocus = rememberFocus('file-dialog');
     pending.current = true;
     onBusy(true);
     try {
@@ -106,11 +107,10 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
       onFeedback(result === "text-only" ? copy.backupTextOnlyExported : copy.backupExported);
     } catch (error) {
       if (mounted.current && request === intent.current) {
-        failed = true;
         onFeedback(backupError(copy, error, "export"));
       }
     } finally {
-      finishFocus(failed);
+      finishFocus(request === intent.current);
       pending.current = false;
       if (mounted.current) onBusy(false);
     }
@@ -152,7 +152,7 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
                     type="button"
                     className="settings-control"
                     disabled={busy}
-                    onClick={() => { void openRestore(item.id); }}
+                    onClick={event => { void openRestore(item.id, event.currentTarget); }}
                   >
                     {copy.autoBackupRestore}
                   </button>
@@ -173,6 +173,7 @@ export function AutoBackupCard({ copy, locale, busy, resetKey = 0, onBusy, onFee
       {preview ? (
         <BackupWorkspace
           preview={preview}
+          returnTo={opener.current}
           copy={copy}
           locale={locale}
           onClose={closePreview}

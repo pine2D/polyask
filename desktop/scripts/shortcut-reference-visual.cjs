@@ -3,6 +3,7 @@ const { join } = require('node:path');
 const { writeFileSync } = require('node:fs');
 const { nativeTheme } = require('electron');
 const { nativeReadingTools } = require('../test/ui/comparison-native-tools.cjs');
+const checkFocus = require('../test/ui/keyboard-focus.cjs');
 
 module.exports = async ({ win, output, run, wait, paint, shot }) => {
   const reports = [];
@@ -40,6 +41,23 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     win.webContents.setZoomFactor(1); win.setContentSize(960, 680);
     await win.loadFile(join(output, 'index.html'), { query: { surface: 'shortcuts', locale, platform } });
     await wait('document.activeElement===document.querySelector(".command-search input")');
+    await native.key('Tab', ['shift']); await native.key('Tab', ['shift']);
+    await checkFocus(run, '#command-tab-shortcuts[aria-selected=true]', true);
+    await native.key('Left'); await checkFocus(run, '#command-tab-library[aria-selected=false]');
+    await native.key('Return'); await checkFocus(run, '#command-tab-library[aria-selected=true]', true);
+    await native.key('Right'); await native.key('Return');
+    await wait('document.activeElement===document.querySelector(".command-search input")');
+    await run('document.documentElement.classList.add("has-window-titlebar")');
+    win.webContents.setZoomFactor(2); await paint();
+    await native.key('Tab'); await checkFocus(run, '#command-option-0');
+    await native.key('Down'); await checkFocus(run, '#command-option-1');
+    await native.key('End'); await checkFocus(run, '.command-results button:last-child');
+    assert.equal(await run(`document.querySelectorAll('.command-results button[tabindex="0"]').length`), 1);
+    await native.key('Tab', ['shift']); await wait('document.activeElement.matches(".command-search input")');
+    assert.equal(await run(`(() => {const s=document.querySelector('.command-surface'),p=document.querySelector('.command-palette');
+      return !s.scrollTop && !p.scrollTop && p.getBoundingClientRect().bottom <= s.getBoundingClientRect().bottom + 1;})()`), true, 'only results scroll');
+    win.webContents.setZoomFactor(1);
+    await run('document.documentElement.classList.remove("has-window-titlebar")'); await paint();
     const sample = await run(`(() => {const first=document.querySelector('#command-results [role=option]');
       return {label:first.querySelector('strong').textContent,category:first.querySelector('small').textContent,key:first.querySelector('kbd').textContent.split(' · ')[0],total:document.querySelectorAll('#command-results [role=option]').length};})()`);
     const search = '.command-search input';
@@ -56,6 +74,7 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
       if (locale === 'en' && query === 'send') assert.equal(result.count > 1, true, 'send also matches the Compose and send category');
     }
     await native.click('#command-results [role=option]');
+    assert.equal(await run('document.activeElement.matches(".command-search input")'), true, 'read-only shortcut keeps search ready');
     await native.key('Return');
     assert.equal(await run('document.body.dataset.executed??null'), null, 'send reference is read-only');
     assert.equal(await run('!!document.querySelector(".command-search input")'), true);

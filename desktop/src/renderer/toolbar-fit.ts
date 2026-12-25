@@ -37,6 +37,21 @@ export function toolbarFitLevel(bar: HTMLElement | null | undefined): number {
   return bar?.dataset.fit?.split(" ").filter(Boolean).length ?? 0;
 }
 
+/** 收纳只改变入口，回焦时以当前可见的控件为准，不触发对应操作。 */
+export function toolbarFocusTarget(target: HTMLElement | null): HTMLElement | null {
+  const bar = target?.closest('.command-bar');
+  if (!bar || !target || target.checkVisibility?.() !== false) return target;
+  const group = target.closest('.tier-switch, .mode-switch');
+  if (group) {
+    const controls = group.querySelectorAll<HTMLElement>('.tier-select, .layout-toggle, [aria-pressed=true]');
+    return [...controls].find(node => node.checkVisibility() && !node.matches(':disabled')) ?? null;
+  }
+  if (target.matches('.question-trigger, .compare-trigger')) {
+    return bar.querySelector('.more-trigger:enabled') ?? bar.querySelector('.scope-main');
+  }
+  return target.matches('.scope-menu, .health-trigger') ? bar.querySelector('.scope-main') : null;
+}
+
 /**
  * 挂载、每次渲染（计数/标签/分页变化）时同步重算；宽度变化在下一帧重算。
  * 渲染后先比对宽度与密度签名；只观察命令栏本身，共享高度仅在档位或密度变化时写入。
@@ -44,7 +59,15 @@ export function toolbarFitLevel(bar: HTMLElement | null | undefined): number {
  */
 export function useToolbarFit(ref: RefObject<HTMLElement | null>): void {
   const signature = useRef("");
-  const refit = (bar: HTMLElement): void => { fitToolbar(bar); signature.current = layoutSignature(bar); };
+  const refit = (bar: HTMLElement): void => {
+    const doc = bar.ownerDocument, before = doc.activeElement;
+    fitToolbar(bar);
+    signature.current = layoutSignature(bar);
+    if (!(before instanceof HTMLElement) || !bar.contains(before) || !doc.hasFocus()) return;
+    if (doc.activeElement !== before && doc.activeElement !== doc.body) return;
+    const next = toolbarFocusTarget(before);
+    if (next !== doc.activeElement) next?.focus({ preventScroll: true });
+  };
   useLayoutEffect(() => {
     const bar = ref.current;
     const view = bar?.ownerDocument.defaultView;

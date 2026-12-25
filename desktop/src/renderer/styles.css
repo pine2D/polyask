@@ -93,10 +93,10 @@ button { cursor: default; }
 .command-surface {
   --command-block-pad: clamp(20px, 6vh, 56px);
   width: 100%; height: 100%; padding: var(--command-block-pad) 20px; display: grid;
-  place-items: start center; overflow: hidden; background: var(--canvas);
+  grid-template-rows: minmax(0, 1fr); place-items: start center; overflow: hidden; background: var(--canvas);
 }
 .command-palette {
-  width: min(700px, 100%); max-height: min(680px, calc(100vh - 2 * var(--command-block-pad))); display: grid;
+  width: min(700px, 100%); max-height: min(680px, 100%); display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden;
   border: 1px solid var(--plat-ink); border-radius: 0; background: var(--plat-g400);
   box-shadow: var(--plat-window-bevel), var(--plat-window-shadow);
@@ -277,7 +277,26 @@ button { cursor: default; }
 
 /* Match the unlayered panel controls and keyboard focus rules. */
 .command-palette button.command-close { min-width: 24px; min-height: 24px; }
-.command-view-tabs button:focus-visible { outline-color: currentColor; outline-offset: -3px; }
+/* 共边按钮和铺满滚动区的列表行只能在自身边界内画焦点，不能借用相邻控件的空间。 */
+:root :is(.scope-split, .mode-switch, .tier-switch, .page-tabs, .workspace-tabs, .command-view-tabs,
+  .backup-segments, .backup-filters nav, .library-segments, .library-view-switch) > button {
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  @media (forced-colors: none) {
+    &:is([aria-pressed=true], [aria-selected=true], [aria-expanded=true], :active):focus-visible { outline-color: currentColor; }
+  }
+  @media (forced-colors: active) {
+    &:is([aria-pressed=true], [aria-selected=true], [aria-expanded=true]):not(:focus-visible) {
+      outline: 1px dashed Highlight; outline-offset: -3px;
+    }
+  }
+}
+:root :is(.command-results, .backup-list, .prompt-library-item) > button:focus-visible,
+.prompt-history-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.command-bar button:focus-visible { outline-color: var(--accent); }
+@media (max-height: 480px) {
+  .command-surface { --command-block-pad: var(--space-2); }
+  .command-results, .prompt-library-results { min-height: 0; }
+}
 @media (max-width: 1400px) { .summary { display: none; } }
 @media (max-width: 600px) { .command-results > button { flex-wrap: wrap; } }
 @media (max-width: 860px) { .archive-compare-grid { grid-template-columns: 1fr; } }

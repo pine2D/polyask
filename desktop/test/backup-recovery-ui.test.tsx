@@ -36,6 +36,38 @@ for (const result of ['cancel', 'text-only', 'downloaded', 'save-cancelled'] as 
   } finally { await h.close(); }
 });
 
+for (const moved of [false, true]) test(`picker closes before window activation: ${moved ? 'respect later navigation' : 'restore once'}`, async () => {
+  let finish!: (value: null) => void;
+  const h = await mountSettings({ initialSection: 'backup' });
+  settingsShell({ previewBackup: () => new Promise(resolve => { finish = resolve; }) });
+  try {
+    const doc = h.document, win = doc.defaultView!;
+    const opener = settingsButton(doc, copy.backupImport);
+    opener.focus(); await h.click(opener);
+    assert.equal(opener.disabled, true);
+    doc.body.tabIndex = -1; doc.body.focus();
+    doc.hasFocus = () => false;
+    win.dispatchEvent(new win.Event('blur'));
+    await act(async () => finish(null));
+    assert.equal(opener.disabled, false);
+    assert.equal(doc.activeElement === doc.body, true, 'never focus a background window');
+    let frame: FrameRequestCallback | undefined;
+    win.requestAnimationFrame = callback => { frame = callback; return 1; };
+    win.cancelAnimationFrame = () => { frame = undefined; };
+    doc.hasFocus = () => true;
+    win.dispatchEvent(new win.Event('focus'));
+    assert.equal(doc.activeElement === doc.body, true, 'wait for native activation to finish');
+    if (moved) doc.body.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    assert.ok(frame);
+    frame(0);
+    assert.equal(doc.activeElement === (moved ? doc.body : opener), true);
+    frame = undefined;
+    doc.body.focus(); win.dispatchEvent(new win.Event('focus'));
+    assert.equal(frame, undefined);
+    assert.equal(doc.activeElement === doc.body, true, 'later activations do not replay restoration');
+  } finally { await h.close(); }
+});
+
 test('late export completion does not reclaim focus after the user moves elsewhere', async () => {
   let finish!: (value: string) => void;
   const h = await mountSettings({ initialSection: 'backup', status: ready });

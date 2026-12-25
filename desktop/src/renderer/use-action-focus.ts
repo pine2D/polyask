@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 
 interface Attempt {
   readonly target: HTMLElement;
+  readonly fileDialog: boolean;
   moved: boolean;
   restore?: boolean;
   stop: () => void;
@@ -14,25 +15,43 @@ export function useActionFocus(busy: boolean, resolveTarget: (target: HTMLElemen
   useLayoutEffect(() => {
     const attempt = pending.current;
     if (busy || !attempt || attempt.restore === undefined) return;
-    pending.current = null; attempt.stop();
     const original = attempt.target, doc = original.ownerDocument;
-    if (!attempt.restore || attempt.moved || !original.isConnected || original.closest('[hidden],[inert]')) return;
-    if (doc.activeElement !== doc.body && doc.activeElement !== original) return;
-    const target = resolveTarget(original);
-    if (target?.isConnected && !target.matches(':disabled') && !target.closest('[hidden],[inert]')) target.focus({ preventScroll: true });
+    const restore = () => {
+      if (pending.current !== attempt) return;
+      pending.current = null; attempt.stop();
+      if (!attempt.restore || attempt.moved || !original.isConnected || original.closest('[hidden],[inert]')) return;
+      if (attempt.fileDialog && !doc.hasFocus()) return;
+      if (doc.activeElement !== doc.body && doc.activeElement !== original) return;
+      const target = resolveTarget(original);
+      if (target?.isConnected && !target.matches(':disabled') && !target.closest('[hidden],[inert]')) target.focus({ preventScroll: true });
+    };
+    // 系统文件框可能先返回结果，后交还窗口焦点。等待期间继续尊重用户移焦。
+    const win = doc.defaultView;
+    if (win && attempt.fileDialog && attempt.restore && !attempt.moved && !doc.hasFocus()) {
+      // Chromium 在窗口激活时还会向当前控件分发焦点事件，等它结束再选目标。
+      let frame: number | undefined;
+      const activate = () => { frame = win.requestAnimationFrame(restore); };
+      win.addEventListener('focus', activate, { once: true });
+      return () => {
+        win.removeEventListener('focus', activate);
+        if (frame !== undefined) win.cancelAnimationFrame(frame);
+      };
+    }
+    restore();
   });
-  return () => {
+  return (dialog?: 'file-dialog') => {
     pending.current?.stop(); pending.current = null;
     const target = document.activeElement;
     if (!(target instanceof HTMLElement) || target === document.body) return (_restore: boolean) => {};
-    const doc = target.ownerDocument, win = doc.defaultView;
-    const attempt: Attempt = { target, moved: false, stop: () => {
-      doc.removeEventListener('focusin', focus); doc.removeEventListener('keydown', move, true);
+    const doc = target.ownerDocument, win = dialog ? null : doc.defaultView;
+    const attempt: Attempt = { target, fileDialog: !!dialog, moved: false, stop: () => {
+      doc.removeEventListener('focusin', focus); doc.removeEventListener('keydown', key, true);
       doc.removeEventListener('pointerdown', move, true); win?.removeEventListener('blur', move);
     } };
     const move = () => { attempt.moved = true; };
+    const key = (event: KeyboardEvent) => { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) move(); };
     const focus = (event: FocusEvent) => { if (event.target !== target && event.target !== doc.body) move(); };
-    doc.addEventListener('focusin', focus); doc.addEventListener('keydown', move, true);
+    doc.addEventListener('focusin', focus); doc.addEventListener('keydown', key, true);
     doc.addEventListener('pointerdown', move, true); win?.addEventListener('blur', move);
     pending.current = attempt;
     return (restore: boolean) => { attempt.restore = restore; };

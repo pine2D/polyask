@@ -9,7 +9,7 @@ import { shortcutLabel } from "./shortcut-label";
 import { CloseIcon } from "./icons";
 import { filterPaletteCommands, paletteGroupLabel, searchCommands, type PaletteCommand } from "./command-search";
 import { shortcutReference } from './shortcut-reference';
-import { pageTabKeyAction, paletteKeyAction } from "./keyboard";
+import { moveListFocus, pageTabKeyAction, paletteKeyAction } from "./keyboard";
 import { PromptLibrary } from "./prompt-library";
 import { GettingStarted } from "./getting-started";
 
@@ -48,7 +48,6 @@ export function CommandPalette(props: CommandPaletteProps): React.JSX.Element {
   const searchQuery = shortcutMode ? shortcutQuery : query;
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const results = useMemo(() => searchCommands(query, props.commands, props.copy, {
     groups: props.groups,
@@ -65,7 +64,7 @@ export function CommandPalette(props: CommandPaletteProps): React.JSX.Element {
 
   useEffect(() => {
     if (searchable) inputRef.current?.focus();
-    else panelRef.current?.focus();
+    else tabRefs.current[PALETTE_MODES.indexOf(props.mode)]?.focus();
   }, [props.mode]);
   useEffect(() => setActiveIndex(0), [searchQuery, props.mode]);
   useEffect(() => {
@@ -108,7 +107,7 @@ export function CommandPalette(props: CommandPaletteProps): React.JSX.Element {
   return (
     <main className="command-surface" aria-label={props.copy[MODE_LABEL_KEYS[props.mode]]} aria-keyshortcuts="Escape" onKeyDown={onKeyDown}
       onClick={(event) => { if (event.target === event.currentTarget) props.onClose(); }}>
-      <section className="command-palette" ref={panelRef} tabIndex={-1}>
+      <section className="command-palette">
         <header>
           <div className="command-view-tabs" role="tablist">
             {PALETTE_MODES.map((mode, index) => (
@@ -163,11 +162,21 @@ export function CommandPalette(props: CommandPaletteProps): React.JSX.Element {
               type="button"
               id={`command-option-${index}`}
               role="option"
+              tabIndex={index === activeIndex ? 0 : -1}
               aria-selected={index === activeIndex}
               aria-disabled={item.unavailable ? true : undefined}
               className={index === activeIndex ? "active" : ""}
               key={item.id}
-              onMouseEnter={() => setActiveIndex(index)}
+              onKeyDown={moveListFocus}
+              onMouseMove={event => {
+                if ((event.movementX || event.movementY) && document.activeElement === inputRef.current) setActiveIndex(index);
+              }}
+              onMouseDown={event => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                inputRef.current?.focus();
+                setActiveIndex(index);
+              }}
               onFocus={() => setActiveIndex(index)}
               onClick={() => run(item)}
             >

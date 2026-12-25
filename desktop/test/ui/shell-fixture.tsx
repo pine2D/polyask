@@ -108,8 +108,21 @@ const autoBackupFixtures = query.get('autoBackups') === '1' ? [
 setShellApi({
   cancelBackup: async () => {},
   listAutoBackups: async () => autoBackupFixtures,
-  previewAutoBackup: async (id: string) => ({ token: `fixture-${id}`, filename: 'auto.polyask', exportedAt: 1_790_208_000_000, items: [] }),
-  exportAutoBackup: async (id: string) => autoBackupFixtures.find(item => item.id === id)?.textOnly ? 'text-only' : true,
+  previewAutoBackup: async (id: string) => {
+    if (query.has('deferBackup')) await finishOperation();
+    return { token: `fixture-${id}`, filename: 'auto.polyask', exportedAt: 1_790_208_000_000, items: [] };
+  },
+  ...(query.has('deferBackup') ? {
+    previewBackup: async () => {
+      await finishOperation();
+      return query.has('cancelPicker') ? null : { token: 'manual', filename: 'manual.polyask', exportedAt: 1_790_208_000_000, items: [] };
+    },
+    exportBackup: async () => { await finishOperation(); return true; }
+  } : {}),
+  exportAutoBackup: async (id: string) => {
+    if (query.has('deferBackup')) await finishOperation();
+    return autoBackupFixtures.find(item => item.id === id)?.textOnly ? 'text-only' : true;
+  },
   previewBackupSelection: async (_token: string, keys: string[]) => ({ imported: keys.length, skipped: 0, keys }),
   applyBackup: async (_token: string, keys: string[]) => ({ imported: keys.length, skipped: 0 }),
   ...(query.has('backupError') ? { exportBackup: async () => { throw Error('backup_failed'); }, previewBackup: async () => { throw Error('backup_failed'); } } : {}),
@@ -134,6 +147,8 @@ function Fixture(): React.JSX.Element {
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('比较不同方案的依据、风险与适用条件。 / Compare evidence, risks, and trade-offs.');
   const [tier, setTier] = useState<Tier>('think');
+  const [changingTier, setChangingTier] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const { expanded, reservedExpanded, setExpanded } = useComposerSession('sites');
   const [layout, setLayout] = useState<'overview' | 'duel' | 'focus'>('overview');
   const [page, setPage] = useState(0);
@@ -228,7 +243,8 @@ function Fixture(): React.JSX.Element {
       onDraftSyncChange: async draftSync => setPreferences(p => ({ ...p, draftSync })) }} />;
   return <div className={`app-shell${reservedExpanded ? ' is-composer-expanded' : ''}${panel ? ' has-drawer' : ''}`} data-sent={sent} data-opened={selected.join(',')} data-participating={participation.participating.join(',')}>
     {query.has('progress') ? <SubmittedSummary /> : null}
-    <CommandBar onNewSession={() => undefined} newSessionBlockedReason={null} copy={copy} promptRef={promptRef} text={text} tier={tier} runState={query.get('cancelling') ? 'cancelling' : query.get('sending') ? 'sending' : 'idle'} auxiliaryBusy={false}
+    <CommandBar onNewSession={() => undefined} newSessionBlockedReason={null} copy={copy} promptRef={promptRef} text={text} tier={tier}
+      runState={query.get('cancelling') ? 'cancelling' : query.get('sending') && !cancelled ? 'sending' : 'idle'} auxiliaryBusy={changingTier}
       layoutMode={layout} automaticFocus={query.has('automaticFocus')} selectedCount={participation.participating.length} failureCount={stress ? 6 : 0} cancelledCount={0} uncertainCount={stress ? 3 : 0} onReviewUncertain={noop}
       scopeLabel={copy.allSites} healthAttention={stress ? 2 : 0} panelTab={panel?.tab ?? null}
       pageControl={!query.has('singlePage') && <PageTabs copy={copy} sites={SITES} selectedSites={selected} statuses={stress ? statuses : {}} page={page} inputMethod={inputMethod} onPageChange={(next, method) => { setPage(next); setInputMethod(method); }} />}
@@ -238,8 +254,11 @@ function Fixture(): React.JSX.Element {
       imageControl={<ImagePicker copy={copy} images={query.has('details') ? images : stress ? previewImages.slice(0, 1) : []} open={imagesOpen} disabled={false} warning={null} warningCount={0}
         error={null} onOpenChange={open => { setImagesOpen(open); if (open) setPanel(null); }} onFiles={() => { document.body.dataset.fileChanges = String(Number(document.body.dataset.fileChanges ?? 0) + 1); }} onRemove={index => setImages(current => current.filter((_, i) => i !== index))} onAdjustScope={noop} />}
       sendBlockedReason={null} synthesisPending={false} syncStatus={status} isMac={platform === 'darwin'} expanded={expanded} reservedExpanded={reservedExpanded}
-      onTextChange={setText} onSubmit={() => setSent(true)} onCompare={query.has('blocked') ? undefined : () => { document.body.dataset.compared = 'true'; }} onRetry={noop} onCancel={noop}
-      onTierChange={setTier} onLayoutChange={setLayout} onExpandedChange={setExpanded}
+      onTextChange={setText} onSubmit={() => setSent(true)} onCompare={query.has('blocked') ? undefined : () => { document.body.dataset.compared = 'true'; }} onRetry={noop} onCancel={() => setCancelled(true)}
+      onTierChange={async value => {
+        setTier(value);
+        if (query.has('deferTier')) { setChangingTier(true); await finishOperation(); setChangingTier(false); }
+      }} onLayoutChange={setLayout} onExpandedChange={setExpanded}
       onPanelChange={tab => setPanel(tab ? { tab, detail: null, inputMethod: 'keyboard' } : null)}
       onShowGroupMenu={noop} onOpenMore={() => { document.body.dataset.menuCommands = moreMenuCommandIds().join(','); }}
       onOpenArchive={() => { document.body.dataset.archiveOpened = 'true'; }} onPasteImages={noop} />

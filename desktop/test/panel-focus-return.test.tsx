@@ -8,7 +8,7 @@ import { mountDom } from './ui/dom-harness';
 function Host({ open }: { open: boolean }) {
   usePanelFocusReturn(open);
   return open ? <section className="settings-workspace"><input autoFocus /></section>
-    : <div><button id="opener">Settings</button><textarea name="prompt" /><button id="other">Other</button></div>;
+    : <header className="command-bar" tabIndex={-1}><button id="opener">Settings</button><textarea name="prompt" /><button id="other">Other</button></header>;
 }
 
 test('closing a panel restores its recreated shell opener', async () => {
@@ -16,6 +16,8 @@ test('closing a panel restores its recreated shell opener', async () => {
   const h = await mountDom(<Host open={false} />, window => { window.document.hasFocus = () => true; });
   try {
     h.document.getElementById('opener')!.focus();
+    h.document.querySelector<HTMLElement>('.command-bar')!.focus();
+    assert.equal(h.document.activeElement?.tagName, 'HEADER', 'the toolbar itself is not a new action to restore');
     await h.render(<Host open />); assert.equal(h.document.activeElement?.tagName, 'INPUT');
     await h.render(<Host open={false} />);
     assert.equal(h.document.activeElement?.id, 'opener');

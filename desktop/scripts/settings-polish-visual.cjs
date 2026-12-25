@@ -113,6 +113,29 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     reports.push({ ...frame, type, sync, geometry });
   }
   win.webContents.setZoomFactor(1);
+  const manual = '[aria-labelledby=backup-card-title]>.settings-actions>button';
+  const snapshot = '.auto-backup-item:last-child .auto-backup-actions button';
+  for (const cancelPicker of [false, true]) {
+    await win.loadFile(join(output, 'index.html'), { query: { surface: 'settings', section: 'backup',
+      autoBackups: '1', deferBackup: '1', ...(cancelPicker ? { cancelPicker: '1' } : {}) } });
+    await wait('document.querySelectorAll(".auto-backup-item").length === 2');
+    const restore = manual + ':last-child';
+    for (const selector of cancelPicker ? [restore, manual + ':first-child', snapshot + ':last-child'] : [restore, snapshot + ':first-child']) {
+      await run(`document.querySelector('${selector}').focus()`); await key('Space');
+      await wait(`document.querySelector('${selector}').disabled && document.activeElement === document.body`);
+      if (cancelPicker) {
+        // A modal file picker takes focus. Both cancellation and a completed export return to the caller.
+        await run('window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus"))');
+      }
+      await run('document.dispatchEvent(new Event("fixture:finish-operation"))');
+      if (!cancelPicker) {
+        await wait('document.activeElement.matches(".backup-header button")');
+        await key('Escape');
+      }
+      await wait(`!document.querySelector('.backup-workspace') && document.activeElement.matches('${selector}:enabled')`);
+      assert.equal(await run('document.body.dataset.settingsClosed'), undefined, 'only the review closes');
+    }
+  }
   writeFileSync(join(output, 'settings-polish-report.json'), JSON.stringify(reports, null, 2));
   console.log('Settings polish passed: 12 actual locale/theme/zoom cases with hierarchy, continuous radio/select keys, navigation and backup error recovery.');
 };

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { shell } from './shell-api';
+import { toolbarFocusTarget } from './toolbar-fit';
 
 const PANELS = '.command-surface,.settings-workspace,.folder-workspace,.workspace-drawer,.question-history,.image-tray,.confirm-scrim';
 interface Anchor { element: HTMLElement; id: string; label: string | null; name: string | null; classes: string; }
@@ -21,7 +22,8 @@ export function usePanelFocusReturn(active: boolean): void {
   useEffect(() => {
     const remember = () => {
       const element = document.activeElement;
-      if (current.current || previous.current || !(element instanceof HTMLElement) || element === document.body || element.closest(PANELS)) return;
+      if (current.current || previous.current || !(element instanceof HTMLElement) || element === document.body ||
+          element.matches('.command-bar') || element.closest(PANELS)) return;
       anchor.current = { element, id: element.id, label: element.getAttribute('aria-label'), name: element.getAttribute('name'), classes: element.className };
     };
     document.addEventListener('focusin', remember); remember();
@@ -38,7 +40,7 @@ export function usePanelFocusReturn(active: boolean): void {
     }
     void shell.restorePanelFocus?.().then(native => {
       if (native || current.current || epoch.current !== request || !document.hasFocus() || document.activeElement !== focused) return;
-      resolveAnchor(anchor.current)?.focus({ preventScroll: true });
+      toolbarFocusTarget(resolveAnchor(anchor.current))?.focus({ preventScroll: true });
     }).catch(() => {});
   }, [active]);
 }

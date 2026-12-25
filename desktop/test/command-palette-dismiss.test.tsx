@@ -60,6 +60,44 @@ test('IME Escape and an already handled Escape leave the palette open', async ()
   } finally { await h.close(); }
 });
 
+test('Escape leaves variable editing before the palette and restores its template after IME', async () => {
+  const h = await mountDom(<Host initialMode="library" />);
+  try {
+    const template = h.document.querySelector<HTMLButtonElement>('.prompt-history-item')!;
+    await h.click(template);
+    for (const init of [{ isComposing: true }, { keyCode: 229 }, {}]) {
+      assert.equal(h.document.activeElement?.matches('.prompt-variable-editor textarea'), true);
+      const event = new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
+      await act(async () => h.document.activeElement!.dispatchEvent(event));
+    }
+    assert.equal(h.document.querySelector('.prompt-variable-editor') === null, true);
+    assert.equal(h.document.activeElement === template && template.isConnected, true);
+    await h.click(template);
+    (h.document.activeElement as HTMLElement).blur();
+    assert.equal(h.document.activeElement === h.document.body, true);
+    await act(async () => h.document.body.dispatchEvent(
+      new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    assert.equal(h.document.activeElement === template && template.isConnected, true);
+  } finally { await h.close(); }
+});
+
+test('a pointer over another command cannot replace the focused option', async () => {
+  const h = await mountDom(<Host />);
+  try {
+    const row = h.document.getElementById('command-option-1')!;
+    await act(async () => row.focus());
+    const other = h.document.getElementById('command-option-0')!;
+    for (const type of ['mouseover', 'mousemove']) {
+      const event = new h.window.MouseEvent(type, { bubbles: true });
+      Object.defineProperty(event, 'movementY', { value: 5 });
+      await act(async () => other.dispatchEvent(event));
+    }
+    assert.equal(row.getAttribute('aria-selected'), 'true');
+    assert.equal(row.tabIndex, 0);
+    assert.equal(other.tabIndex, -1);
+  } finally { await h.close(); }
+});
+
 test('Escape dismisses a nested confirmation before the palette', async () => {
   const h = await mountDom(<Host />);
   try {

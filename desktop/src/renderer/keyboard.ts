@@ -44,3 +44,20 @@ export function paletteKeyAction(
   if (key === "ArrowUp") return "previous";
   return key === "Enter" ? "execute" : null;
 }
+
+/** 同级按钮组成的长列表只占一个 Tab 停靠点。方向键移动焦点，不模拟点击。 */
+export function moveListFocus(event: React.KeyboardEvent<HTMLButtonElement>): void {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+      event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const item = event.currentTarget;
+  let next: Element | null | undefined;
+  switch (event.key) {
+    case 'ArrowUp': next = item.previousElementSibling; break;
+    case 'ArrowDown': next = item.nextElementSibling; break;
+    case 'Home': next = item.parentElement?.firstElementChild; break;
+    case 'End': next = item.parentElement?.lastElementChild; break;
+    default: return;
+  }
+  event.preventDefault();
+  if (next instanceof HTMLElement) next.focus();
+}

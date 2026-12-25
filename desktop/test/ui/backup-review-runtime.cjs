@@ -1,6 +1,7 @@
 const { app, BrowserWindow, session, nativeTheme } = require('electron');
 const { join } = require('node:path');
 const { writeFileSync } = require('node:fs');
+const checkFocus = require('./keyboard-focus.cjs');
 const output = process.argv[2], artifacts = process.argv[3];
 const boundary = require('./native-process-boundary.cjs').processBoundary(app, output);
 app.setPath('userData', join(output, 'profile'));
@@ -18,9 +19,9 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
     await pause();
   };
-  const key = async keyCode => {
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await pause();
+  const key = async (keyCode, modifiers = []) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); await pause();
   };
   const countIs = count => `document.querySelector('.backup-footer strong').textContent===window.reviewFixture.copy.backupSummary.replace('{count}',${count}).replace('{skipped}',window.reviewFixture.preview.items.length-${count})`;
   let failed = false;
@@ -58,12 +59,14 @@ app.whenReady().then(async () => {
       writeFileSync(join(artifacts, `${name}.json`), JSON.stringify(geometry, null, 2));
       await click('.backup-bulk button:last-child');
       await check(countIs(1), 'visible clear preserves the hidden decision choice');
+      await check('document.activeElement.matches(".backup-bulk [role=status]")', 'disabled bulk action leaves focus on its result');
       await run(`const select=document.querySelector('.backup-filters select'); select.value='all'; select.dispatchEvent(new Event('change',{bubbles:true}));`); await pause();
       await click('.backup-filters nav button:nth-child(3)');
       await click('[data-backup-key="folderMembership:link"]');
       await check(`document.querySelector('.backup-add-dependencies').textContent.includes('1')`, 'safe dependency selection has an explicit count');
       await click('.backup-add-dependencies');
       await check(countIs(2), 'safe dependency action leaves deleted folder and association excluded');
+      await check('document.activeElement.matches(".backup-dependencies h4")', 'adding the last available dependency keeps focus in the comparison');
       await click('[data-dependency-key="folder:deleted"]');
       await check(`document.querySelector('.backup-comparison h3').textContent==='Deleted folder' && document.activeElement===document.querySelector('.backup-comparison h3') && document.querySelector('.backup-filters select').value==='all'`, 'named dependency locates the item across filters and focuses its heading');
       await check(`!document.querySelector('.backup-choice input').checked`, 'deleted folder still requires an individual choice');
@@ -74,6 +77,27 @@ app.whenReady().then(async () => {
       await check(`JSON.stringify(window.reviewFixture.applied.slice().sort())===JSON.stringify(['decision:d1','archive:a0','folder:deleted','folderMembership:link'].sort()) && !document.querySelector('[role=dialog]') && document.activeElement.id==='opener'`, 'only explicit choices reach final restore and focus returns');
       console.log(JSON.stringify({ count, locale, theme, width, ok: true }));
     } catch (error) { failed = true; console.log(JSON.stringify({ count, locale, theme, width, ok: false, error: String(error) })); }
+  }
+  for (const locale of ['en', 'zh-CN', 'zh-TW']) for (const zoom of [1.5, 2]) {
+    nativeTheme.themeSource = zoom === 2 ? 'light' : 'dark';
+    win.webContents.setZoomFactor(1); win.setContentSize(960, 680);
+    await win.loadFile(join(output, 'index.html'), { query: { locale, skin: zoom === 2 ? 'platinum' : 'minimal' } });
+    await run('window.reviewReady'); await click('#opener');
+    await run('document.documentElement.classList.add("has-window-titlebar")');
+    win.webContents.setZoomFactor(zoom); await pause();
+    await key('Tab'); await key('Tab'); await checkFocus(run, '.backup-filters button[aria-pressed=true]', true);
+    await run('document.querySelector(".backup-bulk button:last-child").focus()');
+    await key('Tab'); await checkFocus(run, '.backup-list button:first-child');
+    await key('End'); await checkFocus(run, '.backup-list button:last-child[aria-current=true]');
+    await key('Home'); await checkFocus(run, '.backup-list button:first-child[aria-current=true]');
+    await key('Tab'); await checkFocus(run, '.backup-segments button:first-child[aria-pressed=true]', true);
+    await key('Tab'); await checkFocus(run, '.backup-segments button:last-child[aria-pressed=false]');
+    await check(countIs(0), 'moving focus does not change the selection');
+    await key('Space'); await checkFocus(run, '.backup-segments button:last-child[aria-pressed=true]', true);
+    await check(countIs(1), 'only the confirmed choice contributes to the preview');
+    await key('Tab', ['shift']); await checkFocus(run, '.backup-segments button:first-child[aria-pressed=false]');
+    await key('Escape');
+    await check('document.activeElement.id==="opener" && window.reviewFixture.applied===null', 'dismissal restores focus without importing');
   }
   boundary(); app.exit(failed ? 1 : 0);
 }).catch(error => { console.error(error); app.exit(1); });

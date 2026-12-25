@@ -1,4 +1,5 @@
 import { useMarkdownExport } from './use-markdown-export';
+import { toolbarFocusTarget } from './toolbar-fit';
 import { StarFilter } from './star-button';
 import { PageZoomControls } from './page-zoom-controls';
 import { useQuestionHistorySelection, QuestionHistorySelection } from './question-history-selection';
@@ -110,7 +111,7 @@ export function QuestionHistory({ open, active = true, copy, sites, draft, draft
       // 显式转向提问框或原生站点后，关闭历史不能再抢回焦点。
       const focused = document.activeElement;
       if (document.hasFocus() && (focused === document.body || panel.current?.contains(focused)))
-        (document.querySelector<HTMLButtonElement>(".question-trigger") ?? opener.current)?.focus();
+        toolbarFocusTarget(document.querySelector<HTMLButtonElement>(".question-trigger") ?? opener.current)?.focus();
     };
   }, [open]);
   useEffect(() => {
