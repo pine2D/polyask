@@ -15,6 +15,8 @@ exports.checkReadingGrid = async ({ open, run, click, wait, shot, paint, check, 
     const page = box('.reading-page'), scroll = document.querySelector(library ? '.archive-detail-pane' : '.question-reader');
     return { viewport: innerWidth, container: box(library ? '.library' : '.question-history').width,
       sidebar: box('.folder-sidebar')?.width || 0, list: list.width, page: page?.width || 0,
+      listLeft: list.left, contentWidth: document.querySelector(library ? '.archive-list' : '.question-scroll').clientWidth,
+      titleWidth: box(library ? '.library-item-title' : '.question-title').width,
       detail: box(library ? '.folder-detail' : '.question-reader')?.width || 0,
       overflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
       starts: list.width ? {
@@ -29,34 +31,45 @@ exports.checkReadingGrid = async ({ open, run, click, wait, shot, paint, check, 
       } : null
     };
   })()`);
-  const aligned = (values, label) => {
-    if (!values) return;
+  const aligned = (values, left, label) => {
     const positions = Object.values(values).filter(value => value !== null);
-    check(Math.max(...positions) - Math.min(...positions) <= 1, label + ': related text shares one key line ' + JSON.stringify(values));
+    check(Math.max(...positions) - Math.min(...positions) <= 1 && Math.abs(values.title - left - 12) <= 1,
+      label + ': related text shares one key line ' + JSON.stringify(values));
+  };
+  const checkList = (result, label, history = false) => {
+    // 排除滚动条后，历史标题只让出两侧内边距，结果库还要给星标留位。
+    const reserved = history ? 20 : 18 + 32;
+    check(Math.abs(result.list - 272) <= 0.5 && result.titleWidth >= result.contentWidth - reserved - 1,
+      label + ': list and title widths ' + result.list + '/' + result.titleWidth);
+    if (result.starts) aligned(result.starts, result.listLeft, label);
+    if (result.folderStarts) aligned(result.folderStarts, 0, label + '-folders');
   };
   for (const locale of ['zh-CN', 'zh-TW', 'en']) for (const theme of ['light', 'dark']) for (const density of ['compact', 'comfortable']) {
     for (const width of [1319, 1320, 1366]) {
       const label = [locale, theme, density, width].join('-');
       await open('library', locale, theme, width, 800, 1, '', density);
       const result = await geometry();
-      check((result.sidebar > 0) === (width >= 1320), label + ': show folders when the three-pane budget fits');
-      check(result.list >= 280 && result.page >= 819 && result.overflow <= 1, label + ': navigation preserves a full reading column');
-      aligned(result.starts, label); aligned(result.folderStarts, label + '-folders');
+      check(result.sidebar === (width >= 1320 ? 184 : 0), label + ': show folders when the three-pane budget fits');
+      check(Math.abs(result.page - 820) <= 1 && result.overflow <= 1, label + ': navigation preserves a full reading column');
+      checkList(result, label);
       samples.push({ label, ...result });
       if (locale === 'zh-CN' && density === 'compact' && width === 1366) await shot('grid-library-' + theme + '-1366');
     }
   }
-  for (const zoom of [1.25, 1.5, 2]) {
-    await open('library', 'en', 'dark', 1600, 1000, zoom);
+  for (const surface of ['library', 'history']) for (const zoom of [1.25, 1.5, 2]) {
+    const label = surface + '-zoom-' + zoom;
+    await open(surface, 'en', 'dark', 1600, 1000, zoom);
     const result = await geometry();
-    check(Math.abs(result.viewport * zoom - 1600) <= 2 && result.sidebar === 0, 'zoom-' + zoom + ': use the effective width');
-    check(result.page > 0 && result.page <= 821 && result.overflow <= 1, 'zoom-' + zoom + ': reading remains visible without horizontal overflow');
-    aligned(result.starts, 'zoom-' + zoom); samples.push({ label: 'zoom-' + zoom, ...result });
+    check(Math.abs(result.viewport * zoom - 1600) <= 2 && result.sidebar === 0, label + ': use the effective width');
+    check(result.page > 0 && result.page <= 821 && result.overflow <= 1, label + ': reading remains visible without horizontal overflow');
+    if (zoom === 2) check(result.list === 0, label + ': narrow reading hides the list');
+    else checkList(result, label, surface === 'history');
+    samples.push({ label, ...result });
   }
   for (const locale of ['zh-CN', 'zh-TW', 'en']) for (const density of ['compact', 'comfortable']) {
     await open('history', locale, 'light', 1280, 800, 1, '', density);
-    const result = await geometry(); aligned(result.starts, 'history-' + locale + '-' + density);
-    check(result.page >= 819 && result.overflow <= 1, 'history: retain the shared reading width');
+    const result = await geometry(); checkList(result, 'history-' + locale + '-' + density, true);
+    check(Math.abs(result.page - 820) <= 1 && result.overflow <= 1, 'history: retain the shared reading width');
     samples.push({ label: 'history-' + locale + '-' + density, ...result });
     if (locale === 'zh-CN' && density === 'compact') await shot('grid-history-alignment');
   }

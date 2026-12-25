@@ -4,18 +4,19 @@ import { ArchiveSurface } from '../../src/renderer/archive-surface';
 import { QuestionHistory } from '../../src/renderer/question-history';
 import { FeedbackProvider } from '../../src/renderer/feedback-provider';
 import { setShellApi } from '../../src/renderer/shell-api';
+import { applyUiTheme } from '../../src/renderer/ui-theme';
 import { getCopy } from '../../src/shared/copy';
 import { createArchiveRecord } from '../../src/shared/archive';
 import type { FolderFilters } from '../../src/shared/task-folder';
 import { SITES } from '../../src/main/sites';
 import { withFolderPages } from './library-page-api';
-import '../../src/renderer/styles.css';
-import '../../src/renderer/accessibility.css';
+import '../../src/renderer/shell-styles.css';
 
 const query = new URLSearchParams(location.search), locale = query.get('locale') || 'zh-CN';
 document.documentElement.lang = locale;
 document.documentElement.dataset.platform = 'win32';
 document.documentElement.dataset.density = query.get('density') || 'compact';
+applyUiTheme(document, query.get('skin'));
 const copy = getCopy(locale);
 const basePrompt = '如何为团队建立可靠的知识库？请比较三种实施方案，说明适用条件、成本、局限和验证步骤。';
 const prompt = query.get('state') === 'long' ? (basePrompt + '\n').repeat(12) : basePrompt;
@@ -64,7 +65,11 @@ setShellApi(withFolderPages({
     if (id === review.holdRead) await new Promise<void>(resolve => { review.releaseRead = resolve; });
     if (review.failRead) throw Error('synthetic_read_failure'); return detail(id, selected); },
   listFolders: async () => [{schema: 3, id: 'work', name: '团队研究', createdAt: now, updatedAt: now, deviceId: 'synthetic-review'}],
-  listArchiveTags: async () => ['知识管理'], searchFolderContents: async (filters: FolderFilters) => query.get('state') === 'empty' || filters.kind === 'decision' || filters.status || filters.folderId === 'work' ? []
+  listArchiveTags: async () => ['知识管理'],
+  searchFolderContents: async (filters: FolderFilters) => query.get('state') === 'decision' ? [{ kind: 'decision', record: {
+    id: 'math', archiveId: archives[0].id, title: '公式', conclusion: '$$ a + b = c $$', rationale: '```js\na + b\n```',
+    uncertainties: '', nextStep: '', status: 'draft', evidence: [], createdAt: now, updatedAt: now
+  } }] : query.get('state') === 'empty' || filters.kind === 'decision' || filters.status || filters.folderId === 'work' ? []
     : archives.filter(record => (!filters.query || record.task.toLocaleLowerCase().includes(filters.query.toLocaleLowerCase()))
       && (!filters.favorite || record.favorite) && (!filters.tag || record.tags.includes(filters.tag))).map(record => ({kind: 'archive', record})),
   getArchive: async (id: string) => archives.find(r => r.id === id), folderMemberships: async () => [],

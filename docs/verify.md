@@ -63,7 +63,7 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 
 - 覆盖三语 × 明暗 × 960/1280/1600px 布局、表格无障碍、长提问两行折叠与锚点保持、对比双栏/窄详情自动展开/同屏证据槽、粘性来源导航定位与标最佳零重排、长标题两行裁切、只读报错与六条空态路径、三态徽章对比度与色觉/高对比/强制颜色模拟、文件夹新建/重命名 IME `229`/`isComposing` 保护、4000 码点备注边界及 150%/200% 缩放。
 - 按需运行的隔离原生专项（均在 `desktop/` 下执行，走 4 GiB / 512 MiB cgroup 与断网临时档案）：
-  - 阅读网格与连续阅读：`node scripts/test-safe.mjs command node scripts/reading-experience-native.mjs`（仅跑网格加 `--grid-only`）
+  - 阅读网格与连续阅读运行 `node scripts/test-safe.mjs command node scripts/reading-experience-native.mjs`。改动列表、搜索、分类或正文按钮时跑完整专项，检查标题可用宽度、文字对齐、点击范围与 Platinum 控件样式。仅检查分栏和对齐时可加 `--grid-only`。
   - 页面独立缩放：`node scripts/test-safe.mjs command node scripts/page-zoom-native.mjs`
   - 专注阅读合栏：`npm run test:unit -- test/library-focused-toolbar-interaction.check.ts`
   - 取消新卡与失败重试：`npm run test:unit -- test/library-recovery-interaction.check.ts`

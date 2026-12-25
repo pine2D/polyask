@@ -98,9 +98,11 @@ p.archive-field-errors { padding-left: 0; }
   box-shadow: inset 3px 0 0 var(--active-bar);
 }
 .folder-sidebar strong { padding: 2px 4px; font-size: 11px; text-transform: none; }
-.folder-sidebar > input[type=search], .folder-filters input[type=search], .folder-modal input:not([type=checkbox]) {
-  padding: 4px 7px; font: inherit;
+.folder-sidebar > input[type=search], .folder-filters input[type=search], .folder-sidebar nav button {
+  padding: 4px calc(var(--reading-list-edge) - 1px);
 }
+.folder-sidebar > input[type=search], .folder-filters input[type=search] { font: inherit; }
+.folder-modal input:not([type=checkbox]) { padding: 4px 7px; font: inherit; }
 .folder-modal .primary {
   box-shadow: var(--default-button-shadow);
 }

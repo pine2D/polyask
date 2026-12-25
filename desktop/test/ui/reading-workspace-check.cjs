@@ -1,4 +1,4 @@
-exports.checkReadingWorkspace = async ({ open, run, click, wait, shot, check, flows }) => {
+exports.checkReadingWorkspace = async ({ open, run, click, key, wait, shot, check, flows }) => {
   await open('history', 'zh-CN', 'light', 1280, 800);
   const content = await run(`(() => { const p=document.querySelector('.markdown-preview > p').getBoundingClientRect(), table=document.querySelector('.markdown-table').getBoundingClientRect(), code=document.querySelector('.markdown-code').getBoundingClientRect();
     return {paragraph:p.width,table:table.width,code:code.width,highlight:!!document.querySelector('.code-keyword'),copyIcon:!!document.querySelector('.markdown-code-actions button svg'),actions:document.querySelectorAll('.markdown-code-actions button').length}; })()`);
@@ -40,8 +40,15 @@ exports.checkReadingWorkspace = async ({ open, run, click, wait, shot, check, fl
   await click('.question-back');
   check(await run('!document.querySelector(".question-browser").hidden && !document.querySelector(".question-reader")'), 'history: narrow back returns to the real list');
   await open('library', 'zh-CN', 'light', 1280, 800);
-  const segment = await run(`(() => { const group=document.querySelector('.library-segments'), button=group.querySelector('button'); return {height:group.getBoundingClientRect().height,button:button.getBoundingClientRect().height,line:getComputedStyle(button).lineHeight}; })()`);
-  check(segment.height<=32 && segment.button>=28, 'library: kind tabs stay compact with usable pointer targets');
+  const segment = await run(`(() => {
+    const group = document.querySelector('.library-segments');
+    return {height: group.getBoundingClientRect().height, buttons: [...group.querySelectorAll('button')].map(button => ({
+      height: button.getBoundingClientRect().height, overflow: button.scrollWidth - button.clientWidth
+    }))};
+  })()`);
+  check(segment.height <= 32 && segment.buttons.length === 3 &&
+    segment.buttons.every(b => b.height >= 28 && b.height === segment.height && b.overflow <= 1),
+    'library: kind tabs stay compact with usable pointer targets');
   flows.push({readingPolish:{content,segment}});
   const library = await run(`(() => { const sidebar=document.querySelector('.folder-sidebar').getBoundingClientRect(), list=document.querySelector('.folder-content-list').getBoundingClientRect(), detail=document.querySelector('.folder-detail').getBoundingClientRect();
     return {sidebar:sidebar.width,list:list.width,detail:detail.width,folderButton:document.querySelector('.folder-back-navigation').getBoundingClientRect().width}; })()`);
@@ -55,4 +62,33 @@ exports.checkReadingWorkspace = async ({ open, run, click, wait, shot, check, fl
   flows.push({listDensity:rows});
   check(rows.visible >= 8 && rows.heights.every(height => height <= 82) && !rows.sources && !rows.pagination, 'library: eight records fit without redundant sources or single-page navigation');
   await shot('workspace-library'); flows.push({ workspace: true, geometry, library });
+  for (const group of ['.library-segments', '.library-view-switch']) {
+    await run(`document.querySelector('${group} button[aria-pressed=true]').focus()`);
+    for (const selected of [false, true]) {
+      await key('Tab', selected ? ['shift'] : []);
+      check(await run(`(() => {
+        const button = document.activeElement, s = getComputedStyle(button);
+        const expected = document.createElement('span');
+        expected.style.color = '${selected ? 'currentColor' : 'var(--accent)'}';
+        button.append(expected);
+        const color = getComputedStyle(expected).color;
+        expected.remove();
+        return button.matches('${group} button:nth-child(${selected ? 1 : 2}):focus-visible') &&
+          button.ariaPressed === '${selected}' && s.outlineColor === color && color !== s.backgroundColor &&
+          s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) > 0 && parseFloat(s.outlineOffset) <= -parseFloat(s.outlineWidth);
+      })()`), group + ': visible inset keyboard focus, selected=' + selected);
+    }
+  }
+  await open('library', 'zh-CN', 'light', 1280, 800, 1, 'decision');
+  await click('.decision-editor .markdown-math-actions button');
+  const source = '.decision-editor .markdown-math-actions button[aria-pressed]';
+  await wait(`!!document.querySelector('${source}')`);
+  await click(source);
+  await wait(`document.querySelector('${source}').matches(':hover[aria-pressed=true]')`);
+  check(await run(`(() => {
+    const s = getComputedStyle(document.querySelector('${source}'));
+    const pressed = getComputedStyle(document.querySelector('.library-segments button[aria-pressed=true]'));
+    return s.paddingInlineStart === '7px' && s.backgroundColor === pressed.backgroundColor && s.color === pressed.color;
+  })()`), 'decision: hovered formula keeps reading controls and a legible pressed state');
+  await shot('decision-formula-hover');
 };

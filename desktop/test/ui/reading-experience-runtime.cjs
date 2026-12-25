@@ -15,15 +15,17 @@ app.whenReady().then(async () => {
   const wait = async source => { const end = Date.now() + 6000; while (Date.now() < end) { if (await run(source)) return; await pause(40); } throw Error('wait:' + source); };
   const paint = () => run('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
   const shot = async name => { await paint(); writeFileSync(join(output, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
-  const key = async keyCode => {
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await pause(60);
+  const key = async (keyCode, modifiers = []) => {
+    for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode, modifiers });
+    await pause(60);
   };
   const click = async selector => {
     const point = await run(`(() => {const e=document.querySelector(${JSON.stringify(selector)}),b=e.getBoundingClientRect();
       if (!e.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))) e.scrollIntoView({block:'center',inline:'nearest'});
       const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
     const factor = win.webContents.getZoomFactor(), p = { x: Math.round(point.x * factor), y: Math.round(point.y * factor), button: 'left', clickCount: 1 };
-    win.webContents.sendInputEvent({ type: 'mouseDown', ...p }); win.webContents.sendInputEvent({ type: 'mouseUp', ...p }); await pause(70);
+    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, ...p });
+    await pause(70);
   };
   const check = (ok, message) => { if (!ok) failures.push(message); };
   const open = async (surface, locale, theme, width, height, zoom = 1, state = '', density = 'compact') => {
@@ -35,15 +37,20 @@ app.whenReady().then(async () => {
         : '!document.querySelector(".archive-detail") && !!document.querySelector(".library-empty")');
       await paint(); return;
     }
-    await wait(surface === 'library' ? '!!document.querySelector(".archive-detail h1")' : '!!document.querySelector(".question-main")');
-    if (surface === 'history') await click('.question-main');
+    if (state === 'decision') {
+      await wait('!!document.querySelector(".library-content-row button[data-action=library-open-item]")');
+      await click('.library-content-row button[data-action=library-open-item]');
+    } else {
+      await wait(surface === 'library' ? '!!document.querySelector(".archive-detail h1")' : '!!document.querySelector(".question-main")');
+      if (surface === 'history') await click('.question-main');
+    }
     if (state !== 'failure') await wait('!!document.querySelector(".markdown-preview .markdown-code")');
     await pause(100); boundary();
   };
   try {
     await require('./reading-grid-check.cjs').checkReadingGrid({open,run,click,wait,shot,paint,check,flows,win});
     if (!process.argv.includes('--grid-only')) {
-    await require('./reading-workspace-check.cjs').checkReadingWorkspace({open,run,click,wait,shot,check,flows});
+    await require('./reading-workspace-check.cjs').checkReadingWorkspace({open,run,click,key,wait,shot,check,flows});
     if (!process.argv.includes('--workspace-only')) {
     if (!process.argv.includes('--flows-only')) for (const locale of ['zh-CN', 'zh-TW', 'en']) for (const surface of ['library', 'history']) for (const theme of ['light', 'dark']) {
       for (const [size, width, height, zoom] of [['wide',1600,1000,1],['normal',1280,800,1],['narrow',960,720,1],['zoom150',1280,800,1.5]]) {
@@ -57,13 +64,24 @@ app.whenReady().then(async () => {
             paragraphWidth:p.getBoundingClientRect().width, tableWidth:document.querySelector('.markdown-table').getBoundingClientRect().width,
             codeWidth:document.querySelector('.markdown-code').getBoundingClientRect().width,
             segmentHeight:document.querySelector('.library-segments')?.getBoundingClientRect().height || 0,
-            controls:buttons.slice(0,3).map(b=>{const s=getComputedStyle(b);return {border:s.borderTopStyle,radius:parseFloat(s.borderRadius),font:s.fontSize};}) };
+            controls:buttons.map(b => {
+              const s=getComputedStyle(b), rect=b.getBoundingClientRect();
+              return {code:!!b.closest('.markdown-code-actions'), width:rect.width, height:rect.height,
+                border:s.borderTopStyle, radius:s.borderRadius, font:s.fontSize, bevel:s.boxShadow.includes('inset')};
+            }) };
         })()`);
         check(layout.paragraphBottom <= layout.height - 20, `${name}: first answer paragraph is pushed out of the first viewport`);
-        check(layout.controls.every(b => b.border === 'solid' && b.radius >= 4 && b.font === '12px'), `${name}: reading controls fall back to browser styling`);
+        // Platinum 的内嵌图标与文字按钮切角不同。两类都要出现，不能靠空数组通过。
+        for (const code of [true, false]) {
+          const controls = layout.controls.filter(b => b.code === code);
+          check(controls.length > 0 && controls.every(b => b.border === 'solid' && b.bevel && b.font === '12px' &&
+            b.width >= 24 && b.height >= 24 && (code ? b.radius === '2px' && b.width === b.height : b.radius === '3px')),
+            `${name}: check ${code ? 'code copy' : 'formula'} button size and Platinum styling`);
+        }
         check(layout.overflow <= 1, `${name}: reading page overflows horizontally`);
         check(Math.abs(layout.paragraphWidth-layout.tableWidth)<=1 && Math.abs(layout.paragraphWidth-layout.codeWidth)<=1, `${name}: content column widths diverge`);
-        check(layout.segmentHeight <= 32, `${name}: kind tabs grow beyond compact height`);
+        if (surface === 'library') check(layout.segmentHeight <= 32 && (width / zoom <= 900 || layout.segmentHeight >= 28),
+          `${name}: visible kind tabs must stay 28–32px high`);
         await shot(name + '-top');
         await run('document.querySelector(".markdown-code").scrollIntoView({block:"center"})'); await pause(60);
         const navigation = await run(`(() => {const r=document.querySelector('.reading-navigation').getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:innerHeight};})()`);

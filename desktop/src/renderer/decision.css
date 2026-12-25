@@ -1,16 +1,16 @@
 /* Platinum Decision Cards Reader & Editor. */
 .decision-tabs { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.decision-tabs button, .decision-toolbar > button, .decision-detail-actions button, .decision-editor button, .decision-source-conflict button, .decision-confirm button, .decision-create {
+.decision-tabs button, .decision-toolbar > button, .decision-detail-actions button, :is(.decision-source, .decision-evidence) button, .decision-source-conflict button, .decision-confirm button, .decision-create {
   border: 1px solid var(--plat-ink); border-radius: var(--radius-control); padding: 4px 10px;
   color: var(--text); background: var(--plat-g300); box-shadow: var(--plat-btn-bevel); font-weight: 700;
 }
 .decision-tabs button:hover:not(:disabled, [aria-current], :active), .decision-toolbar > button:hover:not(:disabled, :active),
-.decision-detail-actions button:hover:not(:disabled, :active), .decision-editor button:hover:not(:disabled, :active),
+.decision-detail-actions button:hover:not(:disabled, :active), :is(.decision-source, .decision-evidence) button:hover:not(:disabled, :active),
 .decision-source-conflict button:hover:not(:disabled, :active), .decision-confirm button:hover:not(:disabled, :active), .decision-create:hover:not(:disabled, :active) {
   background: var(--plat-g200);
 }
 .decision-tabs button[aria-current], .decision-tabs button:active:not(:disabled),
-.decision-detail-actions button:active:not(:disabled), .decision-editor button:active:not(:disabled),
+.decision-detail-actions button:active:not(:disabled), :is(.decision-source, .decision-evidence) button:active:not(:disabled),
 .decision-source-conflict button:active:not(:disabled), .decision-confirm button:active:not(:disabled) {
   color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: var(--plat-btn-bevel-pressed);
 }

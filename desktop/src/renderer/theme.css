@@ -79,8 +79,9 @@
     --reading-page-width: 820px;
     --reading-page-inset: 20px;
     --reading-list-width: 272px;
-    --reading-list-inset: 10px;
-    --reading-list-edge: 6px;
+    /* 搜索框外沿和框内文字各占半个列表缩进（含边框）。 */
+    --reading-list-inset: var(--space-3);
+    --reading-list-edge: calc(var(--reading-list-inset) / 2);
     --reading-block-gap: 10px;
     --reading-section-gap: 18px;
     --inner-highlight: inset 1px 1px 0 #ffffff;

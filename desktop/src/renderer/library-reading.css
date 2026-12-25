@@ -61,7 +61,7 @@
 .library .library-view-switch button[aria-pressed=true], .library .library-view-switch button:active {
   position: relative; z-index: 1; color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: var(--plat-btn-bevel-pressed);
 }
-.library-view-switch button > span { padding: 0 4px; font-size: 10px; border: 1px solid currentColor; border-radius: 0; background: transparent; }
+.library-view-switch button > span { padding: 0 4px; font-size: 10px; line-height: 1.15; border: 1px solid currentColor; border-radius: 0; background: transparent; }
 
 .library .archive-answer-nav { position: static; z-index: auto; padding: 4px 0; gap: 3px; flex-wrap: nowrap; overflow-x: auto; background: transparent; }
 .library .archive-answer-nav a {

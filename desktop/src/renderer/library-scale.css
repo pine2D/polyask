@@ -1,4 +1,3 @@
-.library .folder-filters { gap: 6px; }
 .library-selection-summary, .library-pagination, .library-bulk-actions, .library-bulk-result { font-size: 11.5px; line-height: 1.45; }
 .library-selection-controls { display: flex; flex-wrap: wrap; gap: 4px; }
 .library :is(.library-selection-controls, .library-bulk-actions, .library-bulk-result, .library-pagination) button {
@@ -23,7 +22,7 @@
 .library-row-check { display: flex; align-items: center; justify-content: center; width: 26px; min-width: 26px; min-height: 30px; padding-top: 7px; cursor: pointer; }
 .library .archive-list .library-content-row > button[data-action="library-open-item"] {
   flex: 1; min-width: 0; min-height: 48px; display: grid; text-align: left; color: inherit;
-  border: 0; background: transparent; padding: 6px 8px 6px var(--reading-list-inset); gap: 2px; border-radius: 0; contain-intrinsic-size: 50px;
+  border: 0; background: transparent; padding: 6px var(--reading-list-edge) 6px var(--reading-list-inset); gap: 2px; border-radius: 0; contain-intrinsic-size: 50px;
 }
 .library .archive-list .library-content-row > button[data-action="library-open-item"][aria-current=true] { background: transparent; }
 .library-pagination {

@@ -8,12 +8,7 @@
 .markdown-code-language { font: 700 11px/1.4 var(--font-mono); overflow-wrap: anywhere; color: var(--text); }
 .markdown-code-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .markdown-code-actions button {
-  width: var(--reading-action-size); height: var(--reading-action-size); padding: 0; font-size: 11px;
-  border: 1px solid var(--plat-ink); border-radius: 2px; background: var(--plat-g300); box-shadow: var(--plat-btn-bevel); color: var(--text);
-  display: grid; place-items: center;
-}
-.markdown-code-actions button:active:not(:disabled) {
-  color: var(--plat-pressed-fg); background: var(--plat-pressed-bg); box-shadow: var(--plat-btn-bevel-pressed);
+  width: var(--reading-action-size); padding: 0; border-radius: var(--radius-inset);
 }
 .markdown-preview .markdown-code pre { margin: 0; border: 0; border-radius: 0; box-shadow: var(--plat-sunken-bevel); }
 .markdown-code-notice { display: block; margin: 4px 8px; font-size: 11px; line-height: 1.45; }
