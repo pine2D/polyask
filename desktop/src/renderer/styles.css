@@ -279,7 +279,8 @@ button { cursor: default; }
 .command-palette button.command-close { min-width: 24px; min-height: 24px; }
 /* 共边按钮和铺满滚动区的列表行只能在自身边界内画焦点，不能借用相邻控件的空间。 */
 :root :is(.scope-split, .mode-switch, .tier-switch, .page-tabs, .workspace-tabs, .command-view-tabs,
-  .backup-segments, .backup-filters nav, .library-segments, .library-view-switch) > button {
+  .backup-segments, .backup-filters nav, .library-segments, .library-view-switch, .site-find-sites) > button,
+.workspace-drawer :is(.scope-preset, .group-confirm button, .detail-back, .drawer-info-toggle) {
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   @media (forced-colors: none) {
     &:is([aria-pressed=true], [aria-selected=true], [aria-expanded=true], :active):focus-visible { outline-color: currentColor; }
@@ -290,8 +291,9 @@ button { cursor: default; }
     }
   }
 }
-:root :is(.command-results, .backup-list, .prompt-library-item) > button:focus-visible,
+:root :is(.command-results, .backup-list, .prompt-library-item, .site-status-list) > button:focus-visible,
 .prompt-history-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.workspace-drawer .drawer-section-heading h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .command-bar button:focus-visible { outline-color: var(--accent); }
 @media (max-height: 480px) {
   .command-surface { --command-block-pad: var(--space-2); }

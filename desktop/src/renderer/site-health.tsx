@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { SiteDefinition, SiteKey } from "../shared/contracts";
 import { formatCopy, type DesktopCopy } from "../shared/copy";
 import type { SiteStatus } from "../shared/protocol";
@@ -7,6 +7,7 @@ import { describeStatus } from "../shared/status-copy";
 import { BackIcon, ChevronDownIcon, CopyIcon, DownloadIcon, FocusIcon, ReloadIcon, TrashIcon } from "./icons";
 import { siteRecoveryAdvice, SITE_RECOVERY_COPY } from "./site-health-recovery";
 import { SiteGlyph } from "./ui-primitives";
+import { useActionFocus } from "./use-action-focus";
 
 interface SiteHealthPanelProps {
   readonly copy: DesktopCopy;
@@ -50,13 +51,24 @@ function recentLabel(copy: DesktopCopy, current: SiteHealth): string {
 export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element {
   const [exporting, setExporting] = useState<SiteKey | null>(null);
   const exportBusyRef = useRef(false);
+  const rememberExport = useActionFocus(exporting !== null);
+  const rememberCheck = useActionFocus(props.checking, button =>
+    button.matches('[data-recovery-action]:not([data-recovery-action=check])')
+      ? button.closest('section')?.querySelector<HTMLElement>('.detail-back') ?? null : button);
+  const check = (sites: readonly SiteKey[]) => {
+    const finish = rememberCheck();
+    props.onCheck(sites);
+    finish(true);
+  };
   const triggerExport = (site: SiteKey): void => {
     if (exportBusyRef.current || !props.onExportSnapshot) return;
+    const finish = rememberExport('file-dialog');
     exportBusyRef.current = true;
     setExporting(site);
     Promise.resolve(props.onExportSnapshot(site))
       .catch(() => undefined)
       .finally(() => {
+        finish(true);
         exportBusyRef.current = false;
         setExporting((current) => (current === site ? null : current));
       });
@@ -70,16 +82,29 @@ export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element 
   const detailSite = props.detail
     ? props.sites.find((site) => site.key === props.detail) ?? null
     : null;
+  const detail = detailSite?.key;
+  const previous = useRef(detail);
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const origin = previous.current;
+    previous.current = detail;
+    const node = panel.current;
+    if (origin === detail || !node || node.closest('[inert]')) return;
+    const doc = node.ownerDocument;
+    if (doc.activeElement !== doc.body) return;
+    const target = detail ? '.detail-back' : `[data-health-site="${origin}"]`;
+    (node.querySelector<HTMLElement>(target) ?? doc.getElementById('workspace-health-tab'))?.focus();
+  }, [detail]);
 
   if (detailSite) {
     const status = props.statuses[detailSite.key] ?? { site: detailSite.key, phase: "loading" as const };
     const current = props.health[detailSite.key] ?? { site: detailSite.key, state: "unknown" as const, checks: [] };
     const advice = siteRecoveryAdvice(current, status);
     const reloadBlocked = !siteReloadAllowed(status.phase) || !!(current.recent && !siteReloadAllowed(current.recent.phase));
-    const firstAction = () => advice.action === "check" ? props.onCheck([detailSite.key])
+    const firstAction = () => advice.action === "check" ? check([detailSite.key])
       : advice.action === "reload" ? props.onReload(detailSite.key) : props.onFocus(detailSite.key);
     return (
-      <section className="site-status-detail">
+      <section key={detail} ref={panel} className="site-status-detail">
         <button type="button" className="detail-back" onClick={props.onBack}><BackIcon />{props.copy.backToSiteStatus}</button>
         <div className="health-detail-heading"><h2><SiteGlyph site={detailSite.key} /><span>{detailSite.label}</span></h2><span className="health-state" data-health-state={current.state}>{stateLabel(props.copy, current.state)}</span></div>
         <div className="health-first-step" data-reason={advice.reason} data-advisory={advice.advisory}>
@@ -104,7 +129,7 @@ export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element 
           </ul>
         ) : <p>{props.copy.healthNoChecks}</p>}
         <div className="health-actions">
-          <button type="button" disabled={props.checking} onClick={() => props.onCheck([detailSite.key])}><ReloadIcon />{props.checking ? props.copy.checkingSiteHealth : props.copy.checkAgain}</button>
+          <button type="button" disabled={props.checking} onClick={() => check([detailSite.key])}><ReloadIcon />{props.checking ? props.copy.checkingSiteHealth : props.copy.checkAgain}</button>
           <button type="button" onClick={() => props.onFocus(detailSite.key)}><FocusIcon />{props.copy.healthFocusSite}</button>
           <button type="button" onClick={props.onCopyReport}><CopyIcon />{props.copy.healthCopyReport}</button>
           <button type="button" data-export-snapshot={detailSite.key} disabled={exporting !== null} data-hint={props.copy.healthExportSnapshotHint} onClick={() => triggerExport(detailSite.key)}><DownloadIcon />{exporting === detailSite.key ? props.copy.healthExportingSnapshot : props.copy.healthExportSnapshot}</button>
@@ -112,7 +137,11 @@ export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element 
         <details className="health-more-recovery" key={detailSite.key}>
           <summary>{props.copy.healthRecoveryMore}</summary>
           <div className="health-actions health-recovery">
-          {advice.action !== "reload" ? <button type="button" disabled={reloadBlocked} data-hint={reloadBlocked ? props.copy.healthReloadBlocked : formatCopy(props.copy.reloadSite, { site: detailSite.label })} onClick={() => props.onReload(detailSite.key)}><ReloadIcon />{formatCopy(props.copy.reloadSite, { site: detailSite.label })}</button> : null}
+          {advice.action !== "reload" ? <button type="button" disabled={reloadBlocked} data-hint={reloadBlocked ? props.copy.healthReloadBlocked : formatCopy(props.copy.reloadSite, { site: detailSite.label })} onClick={event => {
+            // 页面出错时此按钮会被首选操作替代，不把连续按键交给新的恢复操作。
+            event.currentTarget.closest('details')?.querySelector('summary')?.focus();
+            props.onReload(detailSite.key);
+          }}><ReloadIcon />{formatCopy(props.copy.reloadSite, { site: detailSite.label })}</button> : null}
           <button type="button" disabled={reloadBlocked} data-hint={reloadBlocked ? props.copy.healthReloadBlocked : formatCopy(props.copy.hardReloadSite, { site: detailSite.label })} onClick={() => props.onHardReload(detailSite.key)}><ReloadIcon />{formatCopy(props.copy.hardReloadSite, { site: detailSite.label })}</button>
           <button type="button" disabled={reloadBlocked} data-hint={reloadBlocked ? props.copy.healthReloadBlocked : props.copy.clearSiteCacheHint} onClick={() => props.onClearData(detailSite.key)}><TrashIcon />{formatCopy(props.copy.clearSiteCache, { site: detailSite.label })}</button>
           </div><p>{props.copy.healthRecoveryCacheScope}</p>
@@ -124,7 +153,7 @@ export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element 
   }
 
   return (
-    <section className="site-status-overview" aria-label={props.copy.siteStatusSummary}>
+    <section key="overview" ref={panel} className="site-status-overview" aria-label={props.copy.siteStatusSummary}>
       <div className="health-summary">
         <p className="sr-only">{formatCopy(props.copy.healthScopeSummary, { ...summary })}</p>
         <dl className="health-totals" aria-hidden="true">
@@ -134,7 +163,7 @@ export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element 
         </dl>
       </div>
       <div className="health-toolbar">
-        <button type="button" disabled={props.checking || !props.sites.length} onClick={() => props.onCheck(props.sites.map((site) => site.key))}><ReloadIcon />{props.checking ? props.copy.checkingSiteHealth : props.copy.checkAgain}</button>
+        <button type="button" disabled={props.checking || !props.sites.length} onClick={() => check(props.sites.map((site) => site.key))}><ReloadIcon />{props.checking ? props.copy.checkingSiteHealth : props.copy.checkAgain}</button>
         <button type="button" disabled={!props.sites.length} data-hint={props.copy.healthCopyReport} aria-label={props.copy.healthCopyReport} onClick={props.onCopyReport}><CopyIcon />{props.copy.healthCopyReportCompact}</button>
       </div>
       {props.sites.length ? (
@@ -142,7 +171,7 @@ export function SiteHealthPanel(props: SiteHealthPanelProps): React.JSX.Element 
           {props.sites.map((site) => {
             const current = props.health[site.key] ?? { site: site.key, state: "unknown" as const, checks: [] };
             return (
-              <button type="button" key={site.key} data-health-state={current.state} onClick={() => props.onDetail(site.key)}>
+              <button type="button" key={site.key} data-health-site={site.key} data-health-state={current.state} onClick={() => props.onDetail(site.key)}>
                 <span className="health-site-copy"><strong><SiteGlyph site={site.key} /><span>{site.label}</span></strong><small data-hint={recentLabel(props.copy, current)}>{props.copy.healthLatestSend}：{recentLabel(props.copy, current)}</small></span>
                 <em className="health-state">{stateLabel(props.copy, current.state)}</em><ChevronDownIcon />
               </button>

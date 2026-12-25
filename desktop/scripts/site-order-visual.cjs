@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const { join } = require('node:path');
 
 module.exports = async ({ win, output, run, wait, paint, shot }) => {
+  const pressKey = keyCode => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
   const order = () => run('[...document.querySelectorAll(".site-choice[data-opened=true]")].map(e => e.dataset.siteKey)');
   const initial = ['claude', 'chatgpt', 'gemini', 'deepseek', 'doubao', 'qianwen', 'kimi', 'yuanbao', 'chatglm'];
   for (const locale of ['en', 'zh-CN', 'zh-TW']) {
@@ -15,13 +19,21 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     await run('document.querySelector("[data-sites-mode-toggle]").click()');
     await wait('document.querySelectorAll(".site-drag-handle").length === 9');
     await run('document.querySelector("[data-site-key=chatgpt] .site-drag-handle").focus()');
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Up' });
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Up' });
-    await wait('document.querySelector(".site-choice").dataset.siteKey === "chatgpt"');
+    pressKey('Up');
+    await wait('document.querySelector(".site-choice").dataset.siteKey === "chatgpt" && !document.querySelector(".site-drag-handle").disabled');
     assert.deepEqual(await order(), ['chatgpt', 'claude', ...initial.slice(2)]);
     assert.equal(await run('document.activeElement.closest("[data-site-key]").dataset.siteKey'), 'chatgpt');
+    await run('document.querySelector("[data-sites-mode-toggle]").focus()');
+    assert.equal(await run(`(()=>{const e=document.activeElement,s=getComputedStyle(e);
+      return e.matches(':focus-visible[aria-pressed=true]')&&s.outlineColor===s.color&&parseFloat(s.outlineOffset)<0;})()`), true, 'pressed sort button uses its foreground ring');
+    await run('document.querySelector("[data-site-key=claude] [data-move=up]").focus()');
+    pressKey('Space');
+    await wait('document.querySelector(".site-choice").dataset.siteKey === "claude" && !document.querySelector(".site-drag-handle").disabled');
+    await wait('document.activeElement.matches("[data-site-key=claude] .site-drag-handle")');
+    await run('document.querySelector("[data-site-key=chatgpt] [data-move=up]").click()');
+    await wait('document.querySelector(".site-choice").dataset.siteKey === "chatgpt" && !document.querySelector(".site-drag-handle").disabled');
     await run('document.querySelector("[data-site-key=chatgpt] [data-move=down]").click()');
-    await wait('document.querySelector(".site-choice").dataset.siteKey === "claude"');
+    await wait('document.querySelector(".site-choice").dataset.siteKey === "claude" && !document.querySelector(".site-drag-handle").disabled');
     await paint();
     const overflow = await run('[...document.querySelectorAll(".site-choice,.site-order-hint")].some(e => e.scrollWidth > e.clientWidth + 2)');
     assert.equal(overflow, false, `${locale}: site order controls overflow`);
@@ -50,7 +62,7 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     assert.ok(dragData, 'mouse input must initiate a native Chromium drag');
     for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp('Input.dispatchDragEvent', { type, ...target, y: target.y + 4, data: dragData });
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...target, button: 'left', buttons: 0, clickCount: 1 });
-    await wait('document.querySelector(".site-choice").dataset.siteKey === "chatgpt"');
+    await wait('document.querySelector(".site-choice").dataset.siteKey === "chatgpt" && !document.querySelector(".site-drag-handle").disabled');
     assert.deepEqual(await order(), ['chatgpt', 'gemini', 'claude', ...initial.slice(3)]);
     const pageLabel = await run('document.querySelector(".page-tabs button").getAttribute("aria-label")');
     assert.ok(pageLabel.indexOf('ChatGPT') < pageLabel.indexOf('Gemini') && pageLabel.indexOf('Gemini') < pageLabel.indexOf('Claude'), 'page accessibility details must follow site order');
@@ -99,27 +111,41 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
   await run('document.querySelector("[data-sites-mode-toggle]").click()');
   await wait('document.querySelector("[data-site-key=claude] .site-drag-handle") !== null');
   await run('document.querySelector("[data-site-key=claude] .site-drag-handle").focus()');
-  const nativeArrow = keyCode => {
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
-    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
-  };
   const finishSelection = async () => {
     await run('document.dispatchEvent(new Event("fixture:finish-operation"))');
     await wait('!document.querySelector("[data-site-key=claude] .site-drag-handle").disabled');
   };
-  nativeArrow('Down');
+  pressKey('Down');
   await wait('document.querySelector("[data-site-key=claude] .site-drag-handle").disabled');
   await finishSelection();
   assert.equal(await run('document.activeElement.closest("[data-site-key]")?.dataset.siteKey ?? null'), 'claude', 'deferred selection ACK must restore the keyboard handle');
-  nativeArrow('Up');
+  pressKey('Up');
   await wait('document.querySelector("[data-site-key=claude] .site-drag-handle").disabled');
   await finishSelection();
   assert.deepEqual(await order(), initial, 'the next native Arrow must continue from the acknowledged keyboard cursor');
-  nativeArrow('Down');
+  pressKey('Down');
   await wait('document.querySelector("[data-site-key=claude] .site-drag-handle").disabled');
   await run('document.querySelector("textarea").focus()');
   await finishSelection();
   assert.equal(await run('document.activeElement === document.querySelector("textarea")'), true, 'selection ACK must not steal later prompt focus');
+  for (const target of ['.scope-presets button', '[data-site-key=chatglm] input[name=scope-sites]', 'textarea']) {
+    await win.loadFile(join(output, 'index.html'), { query: { surface: 'shell', singlePage: '1', deferPageSelection: '1' } });
+    await wait('document.querySelectorAll(".site-choice").length === 9');
+    await run(`document.querySelector('${target === 'textarea' ? '.scope-presets button' : target}').focus()`);
+    pressKey('Space');
+    await wait('document.querySelector(".scope-presets button").disabled');
+    if (target === 'textarea') await run('document.querySelector("textarea").focus()');
+    await run('document.dispatchEvent(new Event("fixture:finish-operation"))');
+    await wait('!document.querySelector(".scope-presets button").disabled');
+    assert.ok(await run(`document.activeElement.matches('${target}')`), `saved selection respects focus on ${target}`);
+  }
+  await run('document.querySelector("#workspace-health-tab").click()');
+  await wait('document.querySelectorAll(".site-status-list button").length === 9');
+  await run('document.querySelector(".site-status-list button:last-child").focus()');
+  pressKey('Space');
+  await wait('document.activeElement.matches(".detail-back")');
+  pressKey('Escape');
+  await wait('document.activeElement.matches(".site-status-list button:last-child")');
   console.log('Site order UI passed: three locales, keyboard, move buttons, native drag, page labels and 150% zoom.');
   console.log('Site participation UI passed: three locales, retained open-page order and tiles, zero-send guard, cancel-first close and confirmed close. Synthetic sites only.');
   console.log('Deferred selection UI passed: pending-disable interval, restored keyboard cursor and no focus theft.');

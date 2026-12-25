@@ -26,7 +26,7 @@ export function SiteChecklist(props: SiteChecklistProps): React.JSX.Element {
   const list = useRef<HTMLDivElement>(null);
   const previousMode = useRef(props.mode);
   const previousDisabled = useRef(props.disabled);
-  const focusedOrderControl = useRef<{ site: SiteKey; index: number; node: HTMLElement } | null>(null);
+  const focusedControl = useRef<{ site: SiteKey; index: number; node: HTMLElement } | null>(null);
   const selected = [...props.selected];
   const sites = [...selected, ...(props.mode === 'select' ? props.sites.map(site => site.key).filter(key => !props.selected.has(key)) : [])]
     .flatMap(key => props.sites.find(site => site.key === key) ?? []);
@@ -34,7 +34,7 @@ export function SiteChecklist(props: SiteChecklistProps): React.JSX.Element {
   useEffect(() => {
     resetDrag();
     if (props.mode === 'order' && previousMode.current !== 'order') list.current?.querySelector<HTMLButtonElement>('.site-drag-handle')?.focus();
-    const focused = focusedOrderControl.current, document = list.current?.ownerDocument;
+    const focused = focusedControl.current, document = list.current?.ownerDocument;
     if (props.mode === 'order' && focused && document && (!document.activeElement || document.activeElement === document.body)) {
       if (!props.selected.has(focused.site) && !focused.node.isConnected) {
         const handles = list.current?.querySelectorAll<HTMLButtonElement>('.site-drag-handle');
@@ -48,7 +48,12 @@ export function SiteChecklist(props: SiteChecklistProps): React.JSX.Element {
         next?.focus();
       }
     }
-    if (props.mode !== 'order') focusedOrderControl.current = null;
+    if (props.mode === 'select' && focused && !focused.node.isConnected) {
+      focusedControl.current = null;
+      if (focused.node.hasAttribute('data-close-site') && document?.activeElement === document?.body) {
+        list.current?.closest('.drawer-section')?.querySelector<HTMLElement>('.participation-heading h2')?.focus();
+      }
+    }
     previousMode.current = props.mode;
     previousDisabled.current = props.disabled;
   }, [props.mode, props.disabled, selected.join(',')]);
@@ -57,6 +62,12 @@ export function SiteChecklist(props: SiteChecklistProps): React.JSX.Element {
     if (from < 0 || position < 0 || position >= selected.length || position === from) return;
     const next = selected.filter(key => key !== site);
     next.splice(position, 0, site);
+    // 到达边界后该方向会立即禁用，先把键盘操作交给同站的排序手柄。
+    const focused = focusedControl.current;
+    if ((position === 0 || position === next.length - 1) && focused?.site === site &&
+        focused.node.matches('[data-move]:focus')) {
+      focused.node.closest('.site-choice')?.querySelector<HTMLButtonElement>('.site-drag-handle')?.focus();
+    }
     props.onReorder(next);
     setAnnouncement(formatCopy(props.copy.siteOrderChanged, {
       site: props.sites.find(item => item.key === site)?.label ?? site, position: position + 1, total: next.length
@@ -69,9 +80,13 @@ export function SiteChecklist(props: SiteChecklistProps): React.JSX.Element {
   return <>
     {props.mode === 'order' && <p className="site-order-hint" id="site-order-hint">{props.copy.siteOrderHint}</p>}
     <div className="site-checklist" id="site-checklist" ref={list} onFocusCapture={event => {
-      if (props.mode !== 'order') return;
+      if (props.mode !== 'order' && !event.target.hasAttribute('data-close-site')) {
+        focusedControl.current = null; return;
+      }
       const site = event.target.closest<HTMLElement>('[data-site-key]')?.dataset.siteKey as SiteKey | undefined;
-      if (site && props.selected.has(site)) focusedOrderControl.current = { site, index: selected.indexOf(site), node: event.target };
+      if (site && props.selected.has(site)) focusedControl.current = { site, index: selected.indexOf(site), node: event.target };
+    }} onBlurCapture={event => {
+      if (props.mode === 'select' && event.relatedTarget) focusedControl.current = null;
     }} onKeyDownCapture={event => {
       if (event.key === 'Escape' && dragged.current && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
         event.preventDefault(); event.stopPropagation(); resetDrag();

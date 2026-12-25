@@ -69,12 +69,12 @@ export function SiteFind({ copy, sites, layout }: { readonly copy: DesktopCopy; 
   const move = (direction: -1 | 1): void => { void act(async () => {
     const attempt = token(); await find(); if (!valid(attempt)) return;
     const value = await shell.moveSiteFind(direction); if (!valid(attempt)) return;
-    accept(value); input.current?.focus();
+    accept(value);
   }); };
   const select = (site: SiteKey): void => { void act(async () => {
     const attempt = token(); await find(); if (!valid(attempt)) return;
     const value = await shell.selectSiteFind(site); if (!valid(attempt)) return;
-    accept(value); input.current?.focus();
+    accept(value);
   }); };
   const close = (): void => { epoch.current++; clearTimeout(timer.current); void act(async () => accept(await shell.closeSiteFind())); };
   const showMenu = (): void => { void act(async () => {
@@ -93,11 +93,15 @@ export function SiteFind({ copy, sites, layout }: { readonly copy: DesktopCopy; 
   useLayoutEffect(() => {
     const node = bar.current; if (!node) return;
     const fit = () => {
+      const focused = node.ownerDocument.activeElement;
       node.dataset.fit = '';
       const chips = node.querySelector<HTMLElement>('.site-find-sites');
       if (chips && chips.scrollWidth > chips.clientWidth) node.dataset.fit = 'sites';
       if ((input.current?.getBoundingClientRect().width ?? 0) < 240 || node.scrollWidth > node.clientWidth)
         node.dataset.fit = 'sites extras';
+      if (focused && node.contains(focused) && !focused.getClientRects().length && node.dataset.fit) {
+        node.querySelector<HTMLButtonElement>('[name=site-find-menu]')?.focus();
+      }
     };
     fit();
     if (typeof ResizeObserver === 'undefined') return;
@@ -106,6 +110,10 @@ export function SiteFind({ copy, sites, layout }: { readonly copy: DesktopCopy; 
   }, [state, query, scope]);
   if (!state.open) return null;
   const fresh = state.query === query && state.scope === scope;
+  const navigate = (event: React.MouseEvent, action: () => void) => {
+    if (event.detail) input.current?.focus();
+    action();
+  };
   const results = fresh ? state.sites : [];
   const pending = !fresh || results.some(item => item.status === 'pending');
   const total = results.reduce((sum, item) => sum + item.matches, 0);
@@ -138,14 +146,14 @@ export function SiteFind({ copy, sites, layout }: { readonly copy: DesktopCopy; 
             : result.status === 'pending' ? `${label}: ${copy.findSearching}` : formatCopy(copy.findSiteCount, { site:label, count:result.matches });
           return <button type="button" data-find-site={result.site} key={result.site} title={description} aria-label={description}
             aria-pressed={state.activeSite === result.site} disabled={result.status !== 'ready' || result.matches === 0}
-            onClick={() => select(result.site)}><span>{label}</span><span>{result.status === 'pending' ? '…' : result.status === 'unavailable' ? '?' : result.matches}</span></button>;
+            onClick={event => navigate(event, () => select(result.site))}><span>{label}</span><span>{result.status === 'pending' ? '…' : result.status === 'unavailable' ? '?' : result.matches}</span></button>;
         }) : <span className="site-find-limit">{copy.findLimit}</span>}
       </div>
       <span className="site-find-position" data-find-position role="status" title={summary}>{summary}</span>
       <button type="button" name="site-find-previous" aria-label={copy.findPrevious} title={copy.findPrevious}
-        disabled={!query || (fresh && !pending && !total)} onClick={() => move(-1)}><BackIcon /></button>
+        disabled={!query || (fresh && !pending && !total)} onClick={event => navigate(event, () => move(-1))}><BackIcon /></button>
       <button type="button" className="site-find-forward" name="site-find-next" aria-label={copy.findNext} title={copy.findNext}
-        disabled={!query || (fresh && !pending && !total)} onClick={() => move(1)}><BackIcon /></button>
+        disabled={!query || (fresh && !pending && !total)} onClick={event => navigate(event, () => move(1))}><BackIcon /></button>
       <button type="button" name="site-find-refresh" aria-label={copy.findRefresh} title={copy.findRefresh}
         disabled={!query} onClick={() => { void act(() => find(true)); }}><ReloadIcon /></button>
       <span className="site-find-info" tabIndex={0} aria-label={copy.findLimitHint} title={copy.findLimitHint}><InfoIcon /></span>

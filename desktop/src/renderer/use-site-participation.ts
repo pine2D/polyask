@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SiteKey } from '../shared/contracts';
 import { isPageReorder, pagesNeededForParticipation, participationSites, reconcileParticipation } from './site-participation';
+import { useActionFocus } from './use-action-focus';
 
 export interface SiteParticipationOptions {
   readonly opened: readonly SiteKey[];
@@ -20,6 +21,7 @@ export function useSiteParticipation(options: SiteParticipationOptions) {
   const opening = useRef(new Map<number, readonly SiteKey[]>());
   const [members, setMembers] = useState<readonly SiteKey[]>([]);
   const [pending, setPending] = useState(false), [resetRevision, setResetRevision] = useState(0);
+  const rememberFocus = useActionFocus(pending);
   const accept = (next: readonly SiteKey[]) => { desired.current = next; setMembers(next); };
   useEffect(() => {
     mounted.current = true;
@@ -53,6 +55,7 @@ export function useSiteParticipation(options: SiteParticipationOptions) {
     accept(target.filter(site => opened.includes(site)));
     const needsOpening = target.some(site => !opened.includes(site));
     if (!needsOpening && !latest.current.save) { setPending(false); return true; }
+    const finishFocus = rememberFocus();
     setPending(true);
     try {
       let accepted = opened;
@@ -80,6 +83,7 @@ export function useSiteParticipation(options: SiteParticipationOptions) {
       return false;
     } finally {
       opening.current.delete(request);
+      finishFocus(owned());
       if (active(request)) setPending(false);
     }
   };

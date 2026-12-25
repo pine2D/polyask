@@ -13,6 +13,8 @@
 .workspace-drawer[data-input-method="keyboard"] { transition-duration: 0ms; }
 .app-shell.is-composer-expanded .workspace-drawer { top: calc(var(--window-top, 0px) + var(--composer-expanded-height)); }
 .workspace-drawer-header { position: sticky; top: 0; z-index: 1; padding: 8px 0 8px; background: var(--plat-g400); border-bottom: 1px solid var(--plat-mid-dark); }
+/* 标题、间距和上下内边距共 47px，给键盘焦点再留出 3px。 */
+@media (height > 420px) { .workspace-drawer { scroll-padding-top: calc(var(--workspace-row-height) + 50px); } }
 @media (max-height: 420px) { .workspace-drawer-header { position: static; } }
 .drawer-heading { min-height: 24px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
 .drawer-heading strong { font-size: 12px; font-weight: 700; }

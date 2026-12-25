@@ -130,10 +130,15 @@ test('search shows per-site counts, global position and safe navigation controls
     const input = h.document.querySelector<HTMLInputElement>('[name=site-find-query]')!;
     for (const selector of ['[name=site-find-next]','[name=site-find-previous]']) {
       const button = h.document.querySelector<HTMLButtonElement>(selector)!;
-      await act(async () => button.focus()); await h.click(button);
-      assert.equal(h.document.activeElement === input, true, 'navigation buttons must return focus to the query');
+      await act(async () => button.focus());
+      await act(async () => { button.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true, detail: 1 })); });
+      assert.equal(h.document.activeElement === input, true, 'pointer navigation returns focus to the query');
     }
     assert.deepEqual(h.moves, [1, -1]);
+    const next = h.document.querySelector<HTMLButtonElement>('[name=site-find-next]')!;
+    next.focus(); await h.click(next); await h.click(next);
+    assert.deepEqual(h.moves, [1, -1, 1, 1]);
+    assert.equal(h.document.activeElement === next, true, 'keyboard activation keeps its button');
   } finally { await h.cleanup(); }
 });
 

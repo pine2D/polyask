@@ -84,7 +84,8 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 
 ## 查找位置条与历史翻页的隔离原生验收
 
-- 跨站查找与命令面板互斥：`cd desktop && xvfb-run -a -s '-screen 0 1920x1200x24' npm run test:unit -- test/site-find-native.check.ts`（九个本地合成页验证 `Ctrl+F` 命中高亮、滚动条橙色刻度、跨页循环、100/150/200% 几何及面板互斥）。
+- 跨站查找与命令面板互斥：`cd desktop && xvfb-run -a -s '-screen 0 1920x1200x24' npm run test:unit -- test/site-find-native.check.ts`（九个本地合成页验证 `Ctrl+F` 命中高亮、滚动条橙色刻度、跨页循环、鼠标与键盘连续跳转、折叠回焦、100/150/200% 几何及面板互斥）。
+- 工作台键盘回归用 `npm run test:unit -- test/form-surface-native.check.ts` 实测分组连按保留、Esc 和主动删除，用 `npm run test:shell-ui -- --site-order-only` 核对范围保存、排序到边界、站点详情往返。Enter 须送字符事件并核验实际结果。
 - 历史键盘翻页：`cd desktop && node scripts/test-safe.mjs command node scripts/question-paging-native.mjs`（可信 `PgUp/PgDn/Tab` 验证列表与正文实际 `scrollTop`）。
 
 ## 站点运行时引用回收

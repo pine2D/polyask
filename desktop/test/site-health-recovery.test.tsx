@@ -57,6 +57,45 @@ test('recovery first step follows machine evidence priority across locale and re
   } finally { await h.close(); }
 });
 
+test('a secondary reload that becomes the primary action leaves focus on its disclosure', async () => {
+  const h = await mountDom(element(health({ state: 'unknown' })));
+  try {
+    const more = h.document.querySelector<HTMLDetailsElement>('.health-more-recovery')!;
+    more.open = true;
+    const secondaryReload = more.querySelector('button')!;
+    secondaryReload.focus(); await h.click(secondaryReload);
+    await h.render(element(health({ page: 'error' })));
+    assert.equal(secondaryReload.isConnected, false);
+    assert.ok(h.document.activeElement === more.querySelector('summary'));
+  } finally { await h.close(); }
+});
+
+test('a completed check never hands repeated activation to a newly recommended reload', async () => {
+  const pending = health({ state: 'unknown', checks: [] });
+  function Checking({ result }: { result?: SiteHealth }) {
+    const [checking, setChecking] = React.useState(false);
+    return element(result ?? pending, status(), { checking: !result && checking, onCheck: () => setChecking(true) });
+  }
+  const h = await mountDom(<Checking />);
+  try {
+    const check = h.document.querySelector<HTMLButtonElement>('[data-recovery-action=check]')!;
+    check.focus(); await h.click(check);
+    assert.equal(check.disabled, true);
+    check.blur();
+    await h.render(<Checking result={health({ page: 'error' })} />);
+    assert.ok(h.document.querySelector('[data-recovery-action=reload]'));
+    assert.equal(h.document.activeElement?.matches('.detail-back'), true);
+    await h.render(element(pending));
+    const repeat = h.document.querySelector<HTMLButtonElement>('.health-actions button')!;
+    repeat.focus(); await h.click(repeat);
+    await h.render(element(pending, status(), { checking: true }));
+    const other = h.document.querySelector<HTMLButtonElement>('.detail-back')!;
+    other.focus();
+    await h.render(element(pending));
+    assert.equal(h.document.activeElement === other, true);
+  } finally { await h.close(); }
+});
+
 test('first step and folded recovery actions use only existing manual callbacks', async () => {
   const calls: string[] = [];
   const actions = { onFocus: (key: string) => calls.push(`focus:${key}`), onCheck: (keys: string[]) => calls.push(`check:${keys.join()}`),

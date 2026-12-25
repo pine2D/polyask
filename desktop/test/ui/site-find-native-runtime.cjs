@@ -106,7 +106,10 @@ app.whenReady().then(async () => {
     await settled();
   };
   const key = async (contents, keyCode, modifiers = []) => {
-    for (const type of ['keyDown','keyUp']) contents.sendInputEvent({ type, keyCode, modifiers });
+    if (keyCode === 'Enter') keyCode = 'Return';
+    contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    if (keyCode === 'Return') contents.sendInputEvent({ type: 'char', keyCode: '\r', modifiers });
+    contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
     await pause(100);
   };
   const click = async selector => {
@@ -190,6 +193,22 @@ app.whenReady().then(async () => {
   await navigate(() => key(win.webContents, 'Enter')); assert.equal(manager.siteFind.state.activeSite, keys[0]);
   await navigate(() => key(win.webContents, 'Enter', ['shift'])); assert.equal(manager.siteFind.state.activeSite, keys[8]);
   assert.equal(await run('document.activeElement?.name'), 'site-find-query');
+  await run('document.querySelector("[name=site-find-next]").focus()');
+  for (const next of [1,2]) {
+    await navigate(() => key(win.webContents, next === 1 ? 'Space' : 'Return'));
+    assert.equal(await run('document.activeElement?.name'), 'site-find-next', 'keyboard next stays on its button');
+    assert.equal(await run('document.querySelector("[name=site-find-query]").value'), needle);
+    assert.equal(manager.siteFind.state.activeSite, keys[0]);
+    assert.equal(manager.siteFind.state.sites[0].active, next);
+  }
+  await run('document.querySelector("[data-find-site=' + keys[8] + ']").focus()');
+  await navigate(() => key(win.webContents, 'Space'));
+  assert.equal(await run('document.activeElement?.dataset.findSite'), keys[8]);
+  assert.equal(manager.siteFind.state.activeSite, keys[8]);
+  const wide = win.getContentSize();
+  win.setContentSize(960, 680); await paint();
+  await until(() => run('document.activeElement?.name==="site-find-menu"'), 'folded site hands focus to menu');
+  win.setContentSize(...wide); await paint();
   report.cases.push('offscreen scroll; cross-page forward/backward wrapping; input focus retained');
   step('cross-page');
   await key(win.webContents, 'F', ['control']);

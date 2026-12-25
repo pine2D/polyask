@@ -16,7 +16,7 @@ async function fixture(opened: readonly SiteKey[] = SITES.map(site => site.key))
     publish = setKeys;
     return <WorkspaceSites copy={getCopy('en')} sites={SITES} selected={new Set(keys)} participating={new Set(keys)} groups={[]}
       onParticipationChange={() => undefined} onSelectionChange={next => { changes.push([...next]); setKeys(next); }}
-      onSaveGroup={async () => true} onDeleteGroup={() => undefined} />;
+      onSaveGroup={async () => true} onDeleteGroup={() => undefined} onCloseSitePage={site => setKeys(keys.filter(key => key !== site))} />;
   }
   const h = await mountDom(<Fixture />);
   return { ...h, changes, publish, toggle: () => h.document.querySelector<HTMLButtonElement>('[data-sites-mode-toggle]') };
@@ -95,6 +95,20 @@ test('closing the last ordered page restores focus to finishing the mode without
     assert.equal(h.document.activeElement === h.toggle(), true);
     assert.equal(h.toggle()!.disabled, false);
     assert.equal(h.document.querySelectorAll('.site-drag-handle').length, 0);
+    await h.click(h.toggle()!);
+    assert.equal(h.toggle()!.disabled, true);
+    assert.equal(h.document.activeElement?.matches('.participation-heading h2'), true);
+    assert.deepEqual(h.changes, []);
+  } finally { await h.close(); }
+});
+
+test('closing a site without a prompt leaves focus on a stable non-action', async () => {
+  const h = await fixture(['claude', 'kimi']);
+  try {
+    const close = h.document.querySelector<HTMLButtonElement>('[data-close-site=kimi]')!;
+    close.focus(); await h.click(close);
+    assert.equal(close.isConnected, false);
+    assert.equal(h.document.activeElement?.matches('.participation-heading h2'), true);
     assert.deepEqual(h.changes, []);
   } finally { await h.close(); }
 });

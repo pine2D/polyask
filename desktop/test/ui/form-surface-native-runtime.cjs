@@ -26,12 +26,32 @@ app.whenReady().then(async()=>{
         state.step='save-group';await type('[name=group-name]','Daily review 合成发送组');await shot('named');
         await click('.group-save button');await until('window.formNative.snapshot().groups.length===2','group saved');
         check(await js("document.querySelector('[name=group-name]').value===''") ,'successful group save clears only the name');
+        await until('document.activeElement.matches("[name=group-name]")','group name regains focus');
+        await paint();
+        check(await js(`(()=>{const input=document.activeElement,r=input.getBoundingClientRect(),p=input.closest('.workspace-drawer').getBoundingClientRect();
+          return r.top>=p.top-1&&r.bottom<=p.bottom+1&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===input;})()`),'saved name is visible before the next input');
         await type('[name=group-name]','Duplicate group');
         check(await js("document.querySelector('.group-save button').disabled&&!!document.querySelector('#group-save-hint').textContent"),'duplicate scope is explained');
         await shot('duplicate');
         check(await js("(()=>{const r=document.querySelector('#group-save-hint').getBoundingClientRect(),panel=document.querySelector('.workspace-drawer').getBoundingClientRect();return r.bottom<=panel.bottom+1&&r.top>=panel.top-1;})()"),'group save feedback stays visible beside the field');
         await click('[data-group-id=saved] > button:last-child');await shot('delete-confirm');
         await click('.group-confirm button:last-child');check(await js("window.formNative.snapshot().groups.length===2"),'cancel preserves groups');
+        state.step='keyboard-delete';
+        const trash='[data-group-id=saved] > button:last-child';
+        await js(`document.querySelector('${trash}').focus()`);
+        for(const action of ['Space','Return']){
+          await key(action);
+          check(await js('document.activeElement.matches(".group-confirm button:not(.danger)")'),'confirmation defaults to keep');
+          await key(action);
+          check(await js(`document.activeElement.matches('${trash}')&&window.formNative.snapshot().groups.length===2`),'repeated activation keeps the group and restores its trigger');
+        }
+        await key('Space');await key('Tab',['shift']);await key('Escape');
+        check(await js(`document.activeElement.matches('${trash}')&&document.querySelector('.workspace-drawer').dataset.state==='open'`),'Escape cancels only deletion');
+        await key('Space');await click('.group-confirm span');await key('Escape');
+        check(await js(`document.activeElement.matches('${trash}')&&window.formNative.snapshot().groups.length===2`),'Escape after clicking the warning still keeps the group');
+        await key('Space');await key('Tab',['shift']);await key('Space');
+        check(await js('window.formNative.snapshot().groups.length===1&&!document.querySelector("[data-group-id=saved]")&&document.activeElement.matches(".group-section h2")'),'explicit deletion removes only the selected group');
+        check(await js('parseFloat(getComputedStyle(document.activeElement).outlineOffset)>=0'),'heading focus ring stays outside the text');
       }else{
         state.step='save-failure';await type('[name=prompt-template-name]','New reusable prompt');await click('.prompt-template-save button');
         await until("!!document.querySelector('.prompt-library [role=status]')",'save failure');

@@ -31,7 +31,10 @@ exports.nativeReadingTools = (win, output, state, evaluate) => {
         originalTarget:event.target===document.querySelector('[name=answer-excerpt-original]'),baselineTarget:event.target===document.querySelector('[name=native-key-baseline]'),defaultPrevented:event.defaultPrevented};
       setTimeout(()=>{input.defaultPrevented=event.defaultPrevented;},0);
     },{once:true,capture:true});})()`);
+    if (keyCode === 'Enter') keyCode = 'Return';
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+    // Chromium 的按钮由 Enter 字符事件激活，单发 keyDown / keyUp 不会触发 click。
+    if (keyCode === 'Return') win.webContents.sendInputEvent({ type: 'char', keyCode: '\r', modifiers });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
     await pause();
     state.lastInput = { type: 'key', driver: 'electron-send-input-event', keyCode, modifiers, actual: await js('window.readingNativeKey') };
