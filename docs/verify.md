@@ -54,10 +54,11 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 
 在 `desktop/` 运行 `xvfb-run -a -s '-screen 0 1920x1200x24' npm run test:shell-ui`（Linux 需 `xdotool`；仅跑草稿工具栏可用 `--toolbar-only`）。通过 `shell-styles.css` 加载正式外壳的完整样式，使用生产组件和 `test/ui/shell-fixture.tsx` 的合成数据，临时空白 profile、阻断联网，输出截图与 `report.json` 到临时目录：
 
-- 覆盖三语 × 明暗 × 紧凑/舒适密度 × 960/1101/1280/1401/1600px 共 96 组布局、180 组命令栏文字与图标不溢出检查（测量收起 textarea 的实际边框宽度，保底 320px）、24 组草稿工具栏检查及 150% 设置页缩放。
+- 三语、明暗和紧凑 / 舒适两种密度共 96 组布局。外壳检查 960、1101、1280、1401、1600px 五种宽度，共 60 组。设置页检查 960、1280、1600px，共 36 组。核对文字和图标不溢出、收起的提问框实际宽度至少 320px，另查 24 组草稿工具栏和 150% 缩放的设置页。
+- `draft-tools-visual.cjs` 在三语明暗模式下打开长列表末项，检查恢复确认操作可见。第一次按 Esc 取消确认并回到同一份草稿的恢复按钮，第二次关闭弹窗并回到草稿入口。
 - 提问框专项可单跑 `npm run test:shell-ui -- --composer-scroll-only`，再加 `--force-device-scale-factor=1.5` 可独立核验系统缩放。最小窗口中实际点击收起字段底边，输入短句和 42 行草稿，拖动滑块并用滚轮到底，取样焦点线跨越轨道处的像素。200% 外壳缩放下展开底栏计数，与临时发送提示同时显示时至少能读到一项完整计数，各操作按钮互不遮挡。方向键可横向查看其余计数，轨道不占用文字高度。结果写入 `composer-scroll-report.json` 和截图。
 - `node scripts/test-safe.mjs command node scripts/fields-native.mjs` 与外壳专项同属定时和手动 UI 回归。它使用生产提问框，取样输入区内、边框和周围背景的实际像素，覆盖 32 组语言、密度、缩放、明暗和系统强制颜色组合。
-- 子项涵盖：`workspace-entry-visual.cjs`（无障碍树名称、窄窗发送/取消、收纳菜单）、`settings-section-visual.cjs`（七分类 72 组布局切换、隐藏分类 `inert`、窄窗选择器）、`settings-interaction-visual.cjs`（IME Escape、`DELETE` 门槛、异步恢复）、`interface-polish-visual.cjs`（禁用态无按压反馈但保留键盘原因提示、10% 慢放页签指示器中断重定、减少动态效果、合成附图增删）、`site-order-visual.cjs`（键盘与原生拖拽重排）。
+- 子项涵盖：`workspace-entry-visual.cjs`（无障碍树名称、窄窗发送/取消、收纳菜单）、`settings-section-visual.cjs`（八个分类、72 组布局切换、隐藏分类 `inert`、窄窗选择器）、`settings-interaction-visual.cjs`（IME Escape、`DELETE` 门槛、异步恢复）、`interface-polish-visual.cjs`（禁用态无按压反馈但保留键盘原因提示、10% 慢放页签指示器中断重定、减少动态效果、合成附图增删）、`site-order-visual.cjs`（键盘与原生拖拽重排）。
 
 ## 结果库视觉与交互回归
 
@@ -68,6 +69,7 @@ React/jsdom 测试若将 DOM 节点直接传给 `assert.equal(el, null)`，失�
 在 `desktop/` 运行 `xvfb-run -a -s '-screen 0 1920x1200x24' npm run test:library-ui`。构建生产 `ArchiveSurface` + `test/ui/library-fixture.tsx`，临时 profile、禁网，输出截图与 `report.json`：
 
 - 覆盖三语 × 明暗 × 960/1280/1600px 布局、表格无障碍、长提问两行折叠与锚点保持、对比双栏/窄详情自动展开/同屏证据槽、粘性来源导航定位与标最佳零重排、长标题两行裁切、只读报错与六条空态路径、三态徽章对比度与色觉/高对比/强制颜色模拟、文件夹新建/重命名 IME `229`/`isComposing` 保护、4000 码点备注边界及 150%/200% 缩放。
+- `library-comparison-viewport-visual.cjs` 分别滚动两栏回答，增高窗口后核对可用滚动范围。切换到工作表再返回，两栏均须保留调整后的阅读位置。两栏滚到底后切到阅读页再回到比较，两边都要留在末尾。
 - 按需运行的隔离原生专项（均在 `desktop/` 下执行，走 4 GiB / 512 MiB cgroup 与断网临时档案）：
   - 阅读网格与连续阅读运行 `node scripts/test-safe.mjs command node scripts/reading-experience-native.mjs`。改动列表、搜索、分类或正文按钮时跑完整专项，检查标题可用宽度、文字对齐、点击范围与 Platinum 控件样式。仅检查分栏和对齐时可加 `--grid-only`。
   - 页面独立缩放：`node scripts/test-safe.mjs command node scripts/page-zoom-native.mjs`
