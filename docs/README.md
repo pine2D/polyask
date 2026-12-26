@@ -19,7 +19,7 @@
 
 本版的[群发与阅读验收](acceptance.md#2026-12-26-群发与阅读验收)区分真实站点、隔离模拟与系统安装。九站切档、八站文字提问、长回答与 Kimi 文件的核对结果见[分批实测](verify-history.md#2026-12-24-至-25-日群发与回答保存)。
 
-README 用同一个读书笔记示例展示[工作台双栏对照](../assets/polyask-overview.png)和[决策卡摘录](../assets/polyask-decision.png)。截图使用真实应用界面和本地示例数据，取景与更新方法见[素材说明](../assets/README.md)。
+README 用同一个读书笔记示例展示[工作台双栏对照](../assets/polyask-overview.png)、[决策卡结论](../assets/polyask-decision.png)和[原文依据](../assets/polyask-evidence.png)。截图使用真实应用界面和本地示例数据，取景与更新方法见[素材说明](../assets/README.md)。
 
 ### 此前版本的验收记录
 

@@ -1,10 +1,11 @@
-# <img src="desktop/resources/icon.png" width="32" height="32" align="middle" alt=""> PolyAsk · AI 众答
+# <img src="desktop/resources/icon.png" width="24" height="24" alt=""> PolyAsk·AI众答
 
-**一次提问，并排比较多家 AI 的回答。** 摘录原文，写下自己的判断。
+**问一次，并排比较多家 AI 的回答。**<br>
+摘录原文，写下自己的判断。
 
-支持 9 家 AI，登录原站即可，无需 API Key。
+支持 9 家 AI，无需 API Key。
 
-**[下载桌面版](https://github.com/pine2D/polyask/releases)** · [安装说明](#下载与安装) · [隐私说明](#数据与隐私) · [更新日志](CHANGELOG.md)
+**[下载桌面版](https://github.com/pine2D/polyask/releases)** · [安装说明](#下载与安装) · [隐私说明](#数据与隐私)
 
 Windows · macOS · Linux
 
@@ -18,7 +19,10 @@ Windows · macOS · Linux
 2. **并排比较**　用「对决」细读两份回答。至少两站答完后，点「采集并比较」存入结果库。
 3. **留下依据**　摘录原文，写下取舍理由，保存为决策卡。可导出 Markdown、HTML 或 PDF。
 
-![决策卡保留两份回答的原文依据，结论是每本书留一份笔记，用主题标签串联不同书里的段落。](assets/polyask-decision.png)
+<p align="center">
+  <img src="assets/polyask-decision.png" width="408" alt="我决定每本书留一份笔记，用主题标签串联不同书里的段落。">
+  <img src="assets/polyask-evidence.png" width="408" alt="Gemini 建议按章节记录摘抄和页码，Kimi 建议把不同书里谈同一件事的段落放在一起。">
+</p>
 
 *同一张决策卡的两个局部。点「回看原文位置」可核对上下文。*
 
@@ -46,7 +50,7 @@ Windows · macOS · Linux
 **安装包均未签名，macOS 版未公证。** 可用同名 `.sha256` 文件校验。无自动更新，请到「设置 → 查看最新版本」下载。
 
 <details>
-<summary>安装步骤、首次打开被拦截与便携版升级</summary>
+<summary>安装、启动受阻与便携版升级</summary>
 
 - **Windows**　运行安装程序。便携版需完整解压，运行 `PolyAsk Portable/App/polyask-desktop.exe`。
 - **macOS**　解压后将 `PolyAsk.app` 拖入「应用程序」再打开。
@@ -139,4 +143,4 @@ npm start
 
 </details>
 
-[文档目录](docs/README.md) · [MIT 许可证](LICENSE)
+[更新日志](CHANGELOG.md) · [文档目录](docs/README.md) · [MIT 许可证](LICENSE)
