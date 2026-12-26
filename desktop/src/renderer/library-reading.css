@@ -133,7 +133,8 @@
 .library .comparison-filter { display: inline-flex; gap: 6px; align-items: center; margin: 10px 0 4px; font-size: 12px; }
 .library .archive-compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .library .archive-compare-column {
-  max-height: var(--comparison-reading-height, 70vh); overflow: auto; overscroll-behavior: contain;
+  /* 子栏先恢复阅读位置。测量前用已有的高度下限，避免临时大视口截掉末尾位置。 */
+  max-height: var(--comparison-reading-height, 160px); overflow: auto; overscroll-behavior: contain;
   padding: 0 8px 12px; border: 1px solid var(--plat-ink); background: var(--panel); box-shadow: var(--plat-sunken-bevel);
 }
 .library .archive-compare-column > h3 {
@@ -182,7 +183,6 @@
 .library .citation-notice { margin: 10px 0; }
 @container library-detail (max-width: 760px) {
   .library .archive-compare-grid { grid-template-columns: minmax(0, 1fr); }
-  .library .archive-compare-column { max-height: var(--comparison-reading-height, 70vh); }
   .library .archive-detail { padding: 12px 14px 40px; }
 }
 .library .decision-detail-actions { min-height: 40px; padding: 6px 16px; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--plat-ink); background: var(--plat-g300); box-shadow: var(--plat-strip-bevel); }

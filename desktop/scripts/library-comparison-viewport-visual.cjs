@@ -5,6 +5,8 @@ module.exports = async ({ win, nativeTheme, output, run, wait, click, key, shot 
   const reports = [];
   const read = fn => run('(' + fn.toString() + ')()');
   const paint = () => run('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))');
+  const viewport = (width, height, zoom) => wait(`Math.abs(innerWidth - ${width / zoom}) <= 1 && Math.abs(innerHeight - ${height / zoom}) <= 1`);
+  const tops = () => read(function() { return [...document.querySelectorAll('.archive-compare-column')].map(column=>column.scrollTop); });
   for (const [locale, theme, width, height, zoom, longTitles] of [
     ['zh-CN', 'light', 1600, 900, 1, false], ['en', 'dark', 960, 900, 1, false],
     ['zh-TW', 'light', 1280, 900, 1.25, false], ['zh-CN', 'dark', 960, 600, 1, true],
@@ -13,6 +15,7 @@ module.exports = async ({ win, nativeTheme, output, run, wait, click, key, shot 
     win.webContents.setZoomFactor(1); win.setContentSize(width, height); nativeTheme.themeSource = theme;
     await win.loadFile(join(output, 'index.html'), { query: { locale, ...(longTitles ? { longTitles: '1' } : {}) } });
     win.webContents.setZoomFactor(zoom);
+    await viewport(width, height, zoom);
     await wait('!!document.querySelector(".archive-detail h1")');
     await click('.library-view-switch button:nth-child(2)');
     await wait('!!document.querySelector(".comparison-manual-entry")');
@@ -43,28 +46,62 @@ module.exports = async ({ win, nativeTheme, output, run, wait, click, key, shot 
     });
     await paint();
     assert.equal(await read(function() { return parseFloat(getComputedStyle(document.querySelector('.archive-compare-column')).maxHeight); }), geometry.limit);
-    win.setContentSize(width, height + 80); await paint();
+    win.setContentSize(width, height + 80);
+    // 新视口和回答栏重测可能跨帧，不能把调整前的滚动范围当成工作表返回基准。
+    await viewport(width, height + 80, zoom);
+    await wait(`(() => {
+      const pane = document.querySelector('.archive-detail-pane'), column = document.querySelector('.archive-compare-column');
+      const available = pane.getBoundingClientRect().top + pane.clientHeight - pane.scrollTop - column.getBoundingClientRect().top - 16;
+      return Math.abs(parseFloat(getComputedStyle(column).maxHeight) - Math.max(160, available)) <= 1;
+    })()`);
+    await paint();
     const restored = await read(function() {
       return [...document.querySelectorAll('.archive-compare-column')].map(column=>({top:column.scrollTop,max:column.scrollHeight-column.clientHeight}));
     });
-    restored.forEach((column, index) => assert.ok(Math.abs(column.top - Math.min(position[index], column.max)) <= 1, 'resize keeps valid answer positions'));
+    const label = `${locale}/${theme} ${width}x${height + 80}@${zoom}`;
+    assert.equal(restored.length, 2);
+    restored.forEach((column, index) => assert.ok(Math.abs(column.top - Math.min(position[index], column.max)) <= 1,
+      `${label} resize column ${index}: ${position[index]} -> ${column.top}, max ${column.max}`));
     await click('.comparison-manual-entry');
     await wait('document.querySelector(".manual-comparison")?.open && document.activeElement === document.querySelector(".manual-comparison summary")');
     assert.equal(await run('document.querySelector(".archive-compare-grid").hidden'), true);
     await click('.comparison-manual-entry');
     await wait('!document.querySelector(".archive-compare-grid").hidden');
-    const returned = await read(function() { return [...document.querySelectorAll('.archive-compare-column')].map(column=>column.scrollTop); });
-    returned.forEach((top,index) => assert.ok(Math.abs(top-restored[index].top) <= 1, 'worksheet switching preserves answer positions'));
+    const checkPositions = async (step, expected) => {
+      const actual = await tops();
+      expected.forEach((top, index) => assert.ok(Math.abs(actual[index] - top) <= 1,
+        `${label} ${step} column ${index}: ${top} -> ${actual[index]}`));
+      return actual;
+    };
+    await checkPositions('worksheet', restored.map(column => column.top));
+    await run("for (const column of document.querySelectorAll('.archive-compare-column')) column.scrollTop = column.scrollHeight");
+    await paint();
+    const ends = await tops();
+    assert.equal(ends.length, 2);
+    assert.ok(ends.every(top => top > 0), `${label} both answers scroll`);
+    await click('.library-view-switch button:first-child');
+    await wait('!document.querySelector(".archive-compare-grid")');
+    await click('.library-view-switch button:nth-child(2)');
+    await wait('!!document.querySelector(".archive-compare-grid")');
+    await paint();
+    const reopened = await checkPositions('reopen', ends);
     if (locale === 'en' && zoom === 1) {
       await read(function() { document.querySelector('.comparison-manual-entry').focus(); });
       await key('Return');
       await wait('document.activeElement === document.querySelector(".manual-comparison summary")');
+      win.setContentSize(1600, 680);
+      await viewport(1600, 680, zoom);
+      await click('.comparison-manual-entry');
+      await wait('!document.querySelector(".archive-compare-grid").hidden');
+      await paint();
+      await checkPositions('worksheet 1600x680', ends);
     }
     assert.equal(await run('window.libraryTest.writes'), 0);
-    reports.push({locale,theme,width,height,zoom,longTitles,geometry,positions:restored});
+    reports.push({locale,theme,width,height,zoom,longTitles,geometry,positions:restored,ends,reopened});
   }
   win.webContents.setZoomFactor(1); win.setContentSize(1600,1000); nativeTheme.themeSource = 'light';
   await win.loadFile(join(output,'index.html')); await wait('!!document.querySelector(".archive-detail h1")');
+  await viewport(1600, 1000, 1);
   console.log('Comparison viewport passed: ' + reports.length + ' layout and worksheet-entry groups.');
   return reports;
 };

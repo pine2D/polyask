@@ -7,6 +7,8 @@ export function useComparisonViewport(root: RefObject<HTMLElement | null>, manua
     const view = node?.ownerDocument.defaultView;
     if (!node || !pane || !column || !view) return;
     const property = manualOpen ? '--manual-comparison-height' : '--comparison-reading-height';
+    // 工作表遮住回答期间窗口可能变宽、变矮。返回时先用阅读下限恢复位置。
+    if (manualOpen) node.style.removeProperty('--comparison-reading-height');
     let frame: number | null = null;
     const measure = () => {
       frame = null;
@@ -29,7 +31,6 @@ export function useComparisonViewport(root: RefObject<HTMLElement | null>, manua
     return () => {
       observer?.disconnect();
       if (frame !== null) view.cancelAnimationFrame?.(frame);
-      // 保留本节点的测量值；重挂期间退回 vh 高度会夹取已恢复的滚动位置。
     };
   }, [root, manualOpen]);
 }
