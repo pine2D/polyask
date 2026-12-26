@@ -89,7 +89,12 @@ module.exports = async ({ win, output, run, wait, paint, shot }) => {
     writeFileSync(join(output, `${locale}-${theme}-many-drafts-confirmation.json`), JSON.stringify(confirmation, null, 2));
     assert.equal(confirmation.cancelFocused && confirmation.closeVisible && confirmation.scrollTop>0, true);
     assert.equal(confirmation.buttons.length===2 && confirmation.buttons.every(button=>button.visible), true, 'last draft restore confirmation must remain visible');
+    press('Escape');
+    await wait('!document.querySelector(".draft-confirm")');
+    assert.equal(await run(`document.activeElement.matches('[role=dialog] .draft-copy-list > li:last-child .draft-preview [data-draft-action=restore]')`),
+      true, 'Escape cancels confirmation and returns to Restore on the same draft');
     press('Escape'); await wait('!document.querySelector("[role=dialog]")');
+    assert.equal(await run('document.activeElement===document.querySelector("[data-draft-open]")'), true);
     await win.loadFile(join(output, 'index.html'), {query:{surface:'shell',locale,sending:'1',singlePage:'1'}});
     await wait('!!document.querySelector("[data-draft-open]")'); await paint();
     await assertToolbar({win,run,output,label:`${locale}-${theme}-busy`});
