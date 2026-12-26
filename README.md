@@ -1,80 +1,132 @@
-# PolyAsk · AI 众答
+# <img src="desktop/resources/icon.png" width="32" height="32" align="middle" alt=""> PolyAsk · AI 众答
 
-把同一个问题同时发给多家 AI，在同一个窗口里并排比对回答。
+**一次提问，并排比较多家 AI 的回答。** 摘录原文，写下自己的判断。
 
-![PolyAsk 界面示意：同一问题群发多站，并排对照回答、整理证据并导出报告。](assets/polyask-overview.png)
+支持 9 家 AI，登录原站即可，无需 API Key。
 
-*示意图。应用内直接加载各站原网页，实际界面随各站更新变化。*
+**[下载桌面版](https://github.com/pine2D/polyask/releases)** · [安装说明](#下载与安装) · [隐私说明](#数据与隐私) · [更新日志](CHANGELOG.md)
 
-支持 Claude、ChatGPT、Gemini、DeepSeek、豆包、千问、Kimi、元宝和智谱清言。直接登录你自己的网页端账号，无需配置 API Key。
+Windows · macOS · Linux
 
-## 核心功能
+![PolyAsk 双栏对照读书笔记的整理方法，左边建议按书名，右边建议按主题。](assets/polyask-overview.png)
 
-- **一次群发**：输入问题后同步发给勾选的 AI，支持附带最多 4 张 PNG 或 JPEG 图片（总计不超过 10 MiB）。
-- **并排阅读**：总览、对决（1v1 双栏等宽对照）与聚焦三种视图自由切换，支持站点排序、常用分组、多页翻页与单站独立缩放。
-- **统一档位**：顶栏一键切换「深度思考」或「快速」，也可在设置中为每家站点单独指定两档对应的网页模型与思考强度。
-- **跨站查找**：按 `Ctrl+F` 在所有已打开 AI 页面当前加载的文字中定位关键词。
-- **模板与任务准备**：内置及自建带填空项的提问模板；可组合目标分组、档位与评估维度，预览后填入提问框。
-- **提问历史**自动保存问题、附图和从网页读到的回答。按 `Alt+C` 将回答采集到**结果库**，方便对照、加星、打标签、按任务整理，或导出 Markdown、HTML 和 PDF 报告。
-- **综合、追问与决策卡**：将多站回答交给指定 AI 归纳异同，或划选片段定向追问；在双栏对照旁直接摘录多段原文依据，写下结论存为决策卡。
-- **多款主题**：内置 Platinum、简约、校样室、掌机、蓝图、暗房、日晷七款主题，明暗模式随系统自动切换，不影响 AI 原网页样式。
-- **同步与备份**：可选通过 Google Drive 同步跨设备记录，或导出含提问原图的 `.polyask` 本地备份文件。
+*图中站点页面和回答为示例，实际使用时显示原网页。*
 
-> 本文对应当前源码功能；各发行包具体变更见 [更新日志](CHANGELOG.md)。
+## 从提问到结论
+
+1. **选站提问**　勾选要问的 AI，登录后输入问题并发送。最多附 4 张 PNG 或 JPEG 图片，合计不超过 10 MiB。
+2. **并排比较**　用「对决」细读两份回答。至少两站答完后，点「采集并比较」存入结果库。
+3. **留下依据**　摘录原文，写下取舍理由，保存为决策卡。可导出 Markdown、HTML 或 PDF。
+
+![决策卡保留两份回答的原文依据，结论是每本书留一份笔记，用主题标签串联不同书里的段落。](assets/polyask-decision.png)
+
+*同一张决策卡的两个局部。点「回看原文位置」可核对上下文。*
+
+**支持的站点**　Claude、ChatGPT、Gemini、DeepSeek、豆包、千问、Kimi、元宝、智谱清言。
+
+<details>
+<summary>常用分组、提问模板和阅读工具</summary>
+
+- 在「站点与分组」排序、保存常用组合。取消勾选仍保留网页。
+- 顶栏统一切换「深度思考」或「快速」。可逐站设置[模型与思考强度](docs/adapters.md#九站自定义快速与思考档)，可用模型和额度取决于各站账号。
+- 用内置或自建的填空模板起草问题。「准备任务」可搭配分组、档位和评估维度，预览后填入提问框。
+- 「总览」每页最多显示 4 站，9 站分 3 页。「聚焦」可放大主站，也可单独缩放各站。七款主题随系统切换明暗，只影响 PolyAsk 界面。
+- 结果库支持搜索、星标、标签和任务文件夹。可请指定的 AI 归纳回答异同，或划选原文追问。
+
+</details>
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/pine2D/polyask/releases) 下载对应系统的文件（macOS 需 13 Ventura 及以上）：
+在[发布页](https://github.com/pine2D/polyask/releases)按文件名末尾选择安装包。
 
-| 系统 | 文件 | 安装或运行方式 |
-| --- | --- | --- |
-| Windows x64 安装版 | `polyask-desktop-vX.Y.Z-windows-x64.exe` | 直接运行安装程序 |
-| Windows x64 便携版 | `polyask-desktop-vX.Y.Z-windows-x64-portable.zip` | 完整解压后运行 `PolyAsk Portable/App/polyask-desktop.exe` |
-| Ubuntu / Debian x64 | `polyask-desktop-vX.Y.Z-linux-x64.deb` | `sudo apt install ./polyask-desktop-vX.Y.Z-linux-x64.deb` |
-| macOS Apple Silicon | `polyask-desktop-vX.Y.Z-macos-arm64.zip` | 解压后将 `PolyAsk.app` 拖入「应用程序」 |
-| macOS Intel | `polyask-desktop-vX.Y.Z-macos-x64.zip` | 解压后将 `PolyAsk.app` 拖入「应用程序」 |
+- **Windows x64**　安装版选 `windows-x64.exe`，便携版选 `windows-x64-portable.zip`。
+- **macOS 13 及以上**　Apple 芯片选 `macos-arm64.zip`，Intel 芯片选 `macos-x64.zip`。
+- **Ubuntu / Debian x64**　选 `linux-x64.deb`。
 
-- **首次打开放行**：五个发行包均未签名（macOS 未公证）。首次启动若被拦截，Windows 点 SmartScreen「更多信息 → 仍要运行」；macOS 到「系统设置 → 隐私与安全性」底部点「仍要打开」。
-- **手动升级与校验**：无自动更新，可通过「设置 → 查看最新版本」下载（同名 `.sha256` 供按需校验完整性，日常无需下载）。Windows 便携版升级时先完全退出应用，仅替换整个 `App` 目录并保留 `PolyAsk Data`，即可保留登录状态与本机数据。
+**安装包均未签名，macOS 版未公证。** 可用同名 `.sha256` 文件校验。无自动更新，请到「设置 → 查看最新版本」下载。
 
-## 常用快捷键
+<details>
+<summary>安装步骤、首次打开被拦截与便携版升级</summary>
 
-| 快捷键 | 作用 |
-| --- | --- |
-| `Ctrl+F` | 跨站查找页面文字 |
-| `Alt+Q` | 展开提问框 / 收起并回到当前 AI 页面 |
-| `Alt+1` / `Alt+2` / `Alt+3` | 切换站点分页 |
-| `Alt+T` / `Alt+Y` | 切换深度思考 / 快速 |
-| `Alt+S` | 打开站点与分组 |
-| `Alt+C` | 采集回答 |
-| `Alt+N` | 为参与站点开启新会话 |
-| `Alt+H` | 查看站点状态与诊断 |
-| `Ctrl+Shift+P` | 打开命令面板（可在设置改为 `Ctrl+P`） |
-| `Ctrl+,` | 打开设置 |
+- **Windows**　运行安装程序。便携版需完整解压，运行 `PolyAsk Portable/App/polyask-desktop.exe`。
+- **macOS**　解压后将 `PolyAsk.app` 拖入「应用程序」再打开。
+- **Ubuntu / Debian**　在下载目录运行 `sudo apt install ./文件名.deb`，将 `文件名.deb` 换成实际文件名。
 
-macOS 将 `Ctrl` 换为 `Cmd`；完整按键表可在命令面板搜「快捷键」，跨应用唤起提问框的全局快捷键可在「设置 → 操作与快捷键」开启。各站默认对应的模型见 [站点适配说明](docs/adapters.md)。
+若被拦截，先核对安装包来源。Windows 可在 SmartScreen 选择「更多信息 → 仍要运行」。macOS 可在「系统设置 → 隐私与安全性」底部选择「仍要打开」。
 
-## 数据、隐私与网络代理
+升级便携版时先完全退出 PolyAsk，只替换整个 `App` 文件夹。**保留 `PolyAsk Data`**，里面有登录状态、设置和本机记录。
 
-- **直连原站**：提问直接在各站原网页提交，不经过任何 PolyAsk 服务器；登录状态独立保存在本机，不读取系统浏览器 Cookie。
-- **附图与原图同步**：单次最多发送 4 张 PNG 或 JPEG 图片（总计不超过 10 MiB），提问历史默认在本机保留原图、文件名与 EXIF。原图同步开启后会将原图、文件名及 EXIF 一并上传至 Drive；开启前须将所有同步设备的 PolyAsk 升至最新版，否则旧版遇到新图片格式会暂停全部上传。
-- **Google Drive 同步**：仅访问应用专属隐藏目录（`drive.appdata`），无权读取其他网盘文件；云端记录为明文 JSON，无端到端加密。草稿同步关闭后云端既有草稿仍保留；断开 Drive 连接不会删除任何数据。
-- **删除与重置边界**：移出或删除任务文件夹只解除归类，不删原记录；删除结果会保留已建决策卡里的摘录（要彻底清除请删决策卡或在设置单独清空）。按分类清空会同步删除其他设备记录；「重置全部本机数据」会先断开 Drive 再清空本机（含自动快照），云端数据保留不动。
-- **备份、快照与导出**：`.polyask` 备份不含站点登录状态、凭据与本机专属设置，导入前可逐条核对冲突；升级改写本机数据库前会自动在本机留存最多 5 份恢复快照（不上传云端）。HTML/PDF 报告仅读取本机已存文字与静态渲染的公式/Mermaid 图表，不含提问原图，也不自动加载远程图片。
-- **网络代理**：支持跟随系统、直连或自定义 HTTP / HTTPS / SOCKS4 / SOCKS5 代理，统一作用于 AI 页面与 Drive 同步，代理未生效时暂停联网防绕过。HTTP 代理明文传输账号密码；SOCKS 不支持账号密码，SOCKS4 在本机解析域名且不支持 IPv6；Windows 遇 NTLM / Negotiate 认证时使用当前系统登录身份。代理密码加密存本机（无系统密钥环时仅当次运行有效），不同步不入备份；同步传来的新代理地址需在本机确认后生效（macOS 代理尚未经真机核验）。
+</details>
 
-## 已知边界与问题反馈
+## 数据与隐私
 
-- **档位未确认**时照常发送。看到「**发送未确认**」时，PolyAsk 不会自动补发，请先在原站核实，再决定是否重试。部分站点失败或取消后，仍可采集和比较本轮已收到的回答。
-- **回答标为「部分内容」或已截断**时，可回原对话核对。群发后，Kimi 如果用单份 Word 文档（DOCX）回答，PolyAsk 会在确认生成结束后尝试打开预览，读全后保存正文。单独手动采集时请先打开预览。PDF、Excel、PowerPoint 和同一回答中的多份 Word 文档只保存聊天说明，标为「部分内容」。原文件请在 Kimi 查看或下载。
-- **人工核实**：网页显示模型不代表服务端实际调用模型；补充分析与决策卡状态（含「已定稿」）均需人工核实事实。
-- **查找范围**：跨站查找仅搜索页面当前已加载的文字，不含未滚动加载的旧对话与图片内文字。
+- **直连原站**　提问不经 PolyAsk 服务器。登录状态仅保存在本机，不读取系统浏览器 Cookie。
+- **提问历史**　自动在本机保存问题、附图和从网页读到的回答。回答可转存到结果库。
+- **可选同步**　仅访问 Google Drive 应用专属隐藏目录（`drive.appdata`）。云端记录为明文 JSON，没有端到端加密。
+- **清空与重置**　按分类清空会同步删除其他设备的对应记录。「重置全部本机数据」先断开 Drive 再清空本机（含自动快照），保留云端数据。
 
-遇到站点失灵或异常，按 `Alt+H` 复制报告（页面改版可在单站详情导出脱敏快照），提交至 [GitHub Issues](https://github.com/pine2D/polyask/issues/new/choose)。诊断报告与脱敏快照均自动剔除聊天内容、完整网址、账号、Cookie 与本机路径。
+<details>
+<summary>哪些数据会同步或保留？</summary>
 
-## 本地开发
+每次最多附 4 张 PNG 或 JPEG 图片，合计不超过 10 MiB。提问历史保留原图、文件名和 EXIF，开启原图同步后会一并上传到 Drive。请先把所有同步设备升至最新版，旧版遇到新图片格式会暂停全部上传。
 
-需 Node.js 24 及以上：
+草稿同步需单独开启，关闭后保留云端已有草稿。断开 Drive 连接不会删除数据。
+
+移出或删除任务文件夹只解除归类。删除结果会保留决策卡里的摘录，要清除摘录还需删除相应决策卡或在设置中单独清空。
+
+</details>
+
+<details>
+<summary>本地备份、恢复快照与报告导出</summary>
+
+`.polyask` 备份包含提问原图，不含站点登录状态、凭据和本机专属设置。导入时可逐条核对冲突。升级改写数据库前会自动创建恢复快照，仅在本机保留最近 5 份。
+
+HTML 和 PDF 报告只使用本机已保存的文字及静态渲染的公式、Mermaid 图表，不含提问原图，也不自动加载远程图片。
+
+</details>
+
+<details>
+<summary>网络代理与账号安全</summary>
+
+AI 网页和 Drive 共用网络设置，可跟随系统、直连或自定义 HTTP、HTTPS、SOCKS4、SOCKS5 代理。代理未生效时暂停联网。同步来的新地址须在本机确认。macOS 代理尚未经真机验证。
+
+HTTP 代理以明文传输账号密码。SOCKS 不支持账号密码，SOCKS4 在本机解析域名且不支持 IPv6。Windows 遇到 NTLM 或 Negotiate 认证时使用当前系统登录身份。代理密码在本机加密保存，不同步、不备份。无系统密钥环时仅当次运行有效。
+
+</details>
+
+## 常见问题与反馈
+
+**显示「发送未确认」，要重试吗？**<br>
+先回原站核实，确认没发出再重试。PolyAsk 不会自动补发。「已发送，档位未确认」表示问题已提交。部分站点失败或取消时，仍可采集本轮已收到的回答。
+
+**某个站点用不了，怎样反馈？**<br>
+按 `Alt+H` 打开「站点状态」，复制诊断报告并提交到 [GitHub Issues](https://github.com/pine2D/polyask/issues/new/choose)。网页改版时可从单站详情导出脱敏快照。两者均剔除对话、完整网址、账号、Cookie 和本机路径。
+
+<details>
+<summary>回答不完整或 Kimi 返回了文件</summary>
+
+遇到「部分内容」或截断提示，请回原对话核对。网页显示的模型名不保证与实际调用一致。补充分析和已定稿的决策卡仍需人工核实。
+
+群发后，若 Kimi 以单份 Word 文档（DOCX）回答，PolyAsk 会在生成结束后尝试打开预览，读全后保存正文。手动采集请先打开预览。PDF、Excel、PowerPoint 和同一回答中的多份 Word 文档只保存聊天说明，原文件请到 Kimi 查看或下载。
+
+</details>
+
+<details>
+<summary>常用快捷键</summary>
+
+- `Alt+Q` 展开提问框，再按一次收起并回到当前 AI 页面。
+- `Ctrl+F` 跨站查找已加载的网页文字，不含未加载的旧对话和图片内文字。
+- `Alt+C` 保存回答到结果库，并复制 Markdown 到剪贴板。
+- `Ctrl+Shift+P` 打开命令面板，搜「快捷键速查」查看完整列表。可改用 `Ctrl+P`。
+
+macOS 将 `Ctrl` 换为 `Cmd`。可在「设置 → 操作与快捷键」开启全局提问快捷键。
+
+</details>
+
+<details>
+<summary>本地开发</summary>
+
+需要 Node.js 24 及以上版本。
 
 ```bash
 cd desktop
@@ -83,8 +135,8 @@ npm test
 npm start
 ```
 
-架构、契约与验收规范见 [文档目录](docs/README.md)。早期 Chrome 扩展已停止维护，最后一版保留在 `archive/extension-v0.25.1` 标签。
+本文对应当前源码。Chrome 扩展已停止维护，最后一版保留在 `archive/extension-v0.25.1` 标签。
 
-## 许可证
+</details>
 
-MIT，详见 [LICENSE](LICENSE)。
+[文档目录](docs/README.md) · [MIT 许可证](LICENSE)
